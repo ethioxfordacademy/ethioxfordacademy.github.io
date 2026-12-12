@@ -426,175 +426,22 @@ async function renderParentPage(key){
   set("Parent Dashboard","Select a section from the menu",'<div class="empty">Choose a Parent Dashboard section from the menu.</div>');
  }catch(err){set("Parent Dashboard","Unable to load your family records",'<div class="empty">Could not load parent information: '+h(err.message||"Database error")+'. Please contact the academy administrator.</div>');}
 }
-async function renderPage(key){if(profile?.role==="parent"){$("parentLanguageWrap").style.display="inline-block";$("parentLanguage").value=parentLang();renderNav(key);await renderParentPage(key);return;}if(profile?.role==="student"){renderNav(key);await renderStudentPage(key);return;}if(profile?.role==="teacher"){renderNav(key);await renderTeacherPage(key);return;}const m=modules.find(x=>x.key===key)||modules[0];renderNav(key);$("pageTitle").textContent=m.label;$("pageDesc").textContent=m.desc;$("cards").innerHTML="";$("tableTitle").textContent=m.table?m.label:"Welcome";$("tableArea").innerHTML='<div class="empty">Loading…</div>';if(key==="students"&&profile?.role==="admin"){$("tableArea").innerHTML=`<div style="margin-bottom:18px"><button id="addStudentBtn" type="button">+ Add Student</button><div id="studentFormWrap" hidden class="panel" style="margin-top:14px"><h3>Register New Student</h3><form id="studentForm"><div class="form-grid"><div><label for="studentCode">Student ID / Code</label><input id="studentCode" maxlength="40" placeholder="e.g. EO-001"></div><div><label for="studentName">Full Name *</label><input id="studentName" maxlength="120" required placeholder="Student full name"></div><div><label for="studentGrade">Grade</label><input id="studentGrade" maxlength="30" placeholder="e.g. Grade 8"></div><div><label for="studentSection">Section</label><input id="studentSection" maxlength="20" placeholder="e.g. A"></div><div><label for="studentStatus">Status</label><select id="studentStatus"><option value="active">Active</option><option value="inactive">Inactive</option></select></div></div><div class="form-actions"><button id="saveStudentBtn" type="submit">Save Student</button><button id="cancelStudentBtn" class="secondary" type="button">Cancel</button></div><div id="studentFormMessage" class="form-message" role="status"></div></form></div></div><div id="studentRows"><div class="empty">Loading student records…</div></div>`;$("addStudentBtn").onclick=()=>{$("studentFormWrap").hidden=false;$("studentName").focus();};$("cancelStudentBtn").onclick=()=>{$("studentForm").reset();$("studentFormWrap").hidden=true;$("studentFormMessage").textContent="";};$("studentForm").onsubmit=async e=>{e.preventDefault();const save=$("saveStudentBtn"),msg=$("studentFormMessage");save.disabled=true;save.textContent="Saving…";msg.textContent="";const payload={student_code:$("studentCode").value.trim()||null,full_name:$("studentName").value.trim(),grade:$("studentGrade").value.trim()||null,section:$("studentSection").value.trim()||null,status:$("studentStatus").value};try{const {error}=await db.from("students").insert(payload);if(error)throw error;await renderPage("students");}catch(err){msg.textContent=(err.code?err.code+" — ":"")+(err.message||"Could not save student.");msg.style.color="#b42318";}finally{save.disabled=false;save.textContent="Save Student";}};}
-if(key==="dashboard"){
-if(profile?.role==="parent"){
-$("cards").innerHTML="";
-$("tableArea").innerHTML='<div class="empty">Welcome to your Parent Portal. Choose Students, Attendance, Exams or Homework to view your linked child’s information.</div>';
-return;
-}
-const stats=[{label:"Students",table:"students"},{label:"Teachers",table:"teachers"},{label:"Classes",table:"classes"},{label:"Exams",table:"exams"}];
-$("cards").innerHTML=stats.map(s=>'<div class="card"><span class="muted">'+s.label+'</span><strong id="count-'+s.table+'">…</strong><small class="muted" id="status-'+s.table+'">Loading total</small></div>').join("");
-$("tableArea").innerHTML='<div class="empty">Welcome to Ethio-Oxford Academy. Dashboard totals are loading from the school database.</div>';
-await Promise.all(stats.map(async s=>{
-const value=$("count-"+s.table),status=$("status-"+s.table);
-try{
-const {count,error}=await db.from(s.table).select("*",{count:"exact",head:true});
-if(error)throw error;
-value.textContent=String(count??0);
-status.textContent="Total records";
-}catch(err){
-value.textContent="—";
-status.textContent=(err.code?err.code+" — ":"")+(err.message||"Database request failed");
-}
-}));
-return;
-}
-if(key==="class-assignments"&&profile?.role==="admin"){
-$("tableTitle").textContent="Class & Teacher Assignment";
-$("tableArea").innerHTML='<div class="panel"><h3>Add a class</h3><form id="newClassForm"><div class="form-grid"><div><label>Class name *</label><input id="newClassName" required maxlength="100" placeholder="e.g. Grade 8 - A"></div><div><label>Grade</label><input id="newClassGrade" placeholder="e.g. Grade 8"></div><div><label>Section</label><input id="newClassSection" placeholder="e.g. A"></div><div><label>Academic year</label><input id="newClassYear" placeholder="e.g. 2019"></div></div><div class="form-actions"><button id="newClassSave">Create class</button></div><p id="newClassMsg" class="form-message" role="status"></p></form></div><div class="panel" style="margin-top:16px"><h3>Add a subject</h3><form id="newSubjectForm"><div class="form-grid"><div><label>Subject name *</label><input id="newSubjectName" required maxlength="100" placeholder="e.g. Mathematics"></div><div><label>Grade (optional)</label><input id="newSubjectGrade" placeholder="e.g. Grade 8"></div></div><div class="form-actions"><button id="newSubjectSave">Add subject</button></div><p id="newSubjectMsg" class="form-message" role="status"></p></form></div><div class="panel" style="margin-top:16px"><h3>Assign teacher to class and subject</h3><form id="assignTeacherForm"><div class="form-grid"><div><label>Teacher *</label><select id="assignTeacher" required><option value="">Loading teachers…</option></select></div><div><label>Class *</label><select id="assignClass" required><option value="">Loading classes…</option></select></div><div><label>Subject *</label><select id="assignSubject" required><option value="">Loading subjects…</option></select></div></div><div class="form-actions"><button id="assignTeacherSave">Save teacher assignment</button></div><p id="assignTeacherMsg" class="form-message" role="status"></p></form></div><div class="panel" style="margin-top:16px"><h3>Place student in a class</h3><form id="assignStudentForm"><div class="form-grid"><div><label>Student *</label><select id="placeStudent" required><option value="">Loading students…</option></select></div><div><label>Class *</label><select id="placeClass" required><option value="">Loading classes…</option></select></div></div><div class="form-actions"><button id="placeStudentSave">Save student class</button></div><p id="placeStudentMsg" class="form-message" role="status"></p></form></div><h3 style="margin-top:22px">Current teacher assignments</h3><div id="assignmentRows" class="empty">Loading…</div><h3 style="margin-top:22px">Students and classes</h3><div id="studentClassRows" class="empty">Loading…</div>';
-try{
-const [teachers,classes,subjects,students,assignments]=await Promise.all([
-db.from("teachers").select("id,full_name,email").order("full_name"),
-db.from("classes").select("id,name,grade,section").order("name"),
-db.from("subjects").select("id,name").eq("is_active",true).order("name"),
-db.from("students").select("id,student_code,full_name,grade,section,class_id").order("full_name"),
-db.from("teacher_assignments").select("id,teachers(full_name),classes(name,grade,section),subjects(name)").order("created_at",{ascending:false})
-]);
-for(const q of [teachers,classes,subjects,students,assignments])if(q.error)throw q.error;
-const opts=(arr,label)=>arr.map(x=>'<option value="'+esc(x.id)+'">'+esc(label(x))+'</option>').join("");
-$("assignTeacher").innerHTML='<option value="">Select teacher</option>'+opts(teachers.data||[],x=>x.full_name+(x.email?" — "+x.email:""));
-$("newClassForm").onsubmit=async e=>{e.preventDefault();const b=$("newClassSave"),m=$("newClassMsg");b.disabled=true;m.textContent="";try{const {error}=await db.from("classes").insert({name:$("newClassName").value.trim(),grade:$("newClassGrade").value.trim()||null,section:$("newClassSection").value.trim()||null,academic_year:$("newClassYear").value.trim()||null});if(error)throw error;m.style.color="#067647";m.textContent="Class created.";await renderPage("class-assignments");}catch(err){m.style.color="#b42318";m.textContent=(err.code?err.code+" — ":"")+err.message;}finally{b.disabled=false;}};
-$("newSubjectForm").onsubmit=async e=>{e.preventDefault();const b=$("newSubjectSave"),m=$("newSubjectMsg");b.disabled=true;m.textContent="";try{const {error}=await db.from("subjects").insert({name:$("newSubjectName").value.trim(),grade:$("newSubjectGrade").value.trim()||null,is_active:true});if(error)throw error;m.style.color="#067647";m.textContent="Subject added.";await renderPage("class-assignments");}catch(err){m.style.color="#b42318";m.textContent=(err.code?err.code+" — ":"")+err.message;}finally{b.disabled=false;}};
-
-$("assignClass").innerHTML='<option value="">Select class</option>'+opts(classes.data||[],x=>x.name||[x.grade,x.section].filter(Boolean).join(" "));
-$("placeClass").innerHTML='<option value="">Select class</option>'+opts(classes.data||[],x=>x.name||[x.grade,x.section].filter(Boolean).join(" "));
-$("assignSubject").innerHTML='<option value="">Select subject</option>'+opts(subjects.data||[],x=>x.name);
-$("placeStudent").innerHTML='<option value="">Select student</option>'+opts(students.data||[],x=>x.full_name+" ("+x.student_code+")");
-$("assignmentRows").innerHTML=(assignments.data||[]).length?'<table class="table"><thead><tr><th>Teacher</th><th>Class</th><th>Subject</th></tr></thead><tbody>'+(assignments.data||[]).map(x=>'<tr><td>'+esc(x.teachers?.full_name)+'</td><td>'+esc(x.classes?.name)+'</td><td>'+esc(x.subjects?.name)+'</td></tr>').join("")+'</tbody></table>':'<div class="empty">No teacher assignments yet.</div>';
-$("studentClassRows").innerHTML=(students.data||[]).length?'<table class="table"><thead><tr><th>Student</th><th>Student ID</th><th>Grade</th><th>Section</th><th>Assigned class</th></tr></thead><tbody>'+(students.data||[]).map(x=>'<tr><td>'+esc(x.full_name)+'</td><td>'+esc(x.student_code)+'</td><td>'+esc(x.grade)+'</td><td>'+esc(x.section)+'</td><td>'+esc((classes.data||[]).find(y=>y.id===x.class_id)?.name||"Not assigned")+'</td></tr>').join("")+'</tbody></table>':'<div class="empty">No students found.</div>';
-$("assignTeacherForm").onsubmit=async e=>{e.preventDefault();const b=$("assignTeacherSave"),m=$("assignTeacherMsg");b.disabled=true;m.textContent="";try{const payload={teacher_id:$("assignTeacher").value,class_id:$("assignClass").value,subject_id:$("assignSubject").value};const {error}=await db.from("teacher_assignments").upsert(payload,{onConflict:"teacher_id,class_id,subject_id"});if(error)throw error;m.style.color="#067647";m.textContent="Teacher assigned successfully.";await renderPage("class-assignments");}catch(err){m.style.color="#b42318";m.textContent=(err.code?err.code+" — ":"")+err.message;}finally{b.disabled=false;}};
-$("assignStudentForm").onsubmit=async e=>{e.preventDefault();const b=$("placeStudentSave"),m=$("placeStudentMsg");b.disabled=true;m.textContent="";try{const selected=(students.data||[]).find(x=>x.id===$("placeStudent").value);const cls=(classes.data||[]).find(x=>x.id===$("placeClass").value);const {error}=await db.from("students").update({class_id:cls.id,grade:cls.grade||selected.grade,section:cls.section||selected.section}).eq("id",selected.id);if(error)throw error;m.style.color="#067647";m.textContent="Student assigned to class successfully.";await renderPage("class-assignments");}catch(err){m.style.color="#b42318";m.textContent=(err.code?err.code+" — ":"")+err.message;}finally{b.disabled=false;}};
-}catch(err){$("tableArea").innerHTML='<div class="empty">Could not load class assignments: '+esc(err.message||"Database error")+'</div>';}
-return;
-}
-if((key==="teachers"||key==="add-teacher")&&profile?.role==="admin"){
-$("tableTitle").textContent="Teacher Registration";
-$("tableArea").innerHTML=`<div class="panel"><h3>Register New Teacher</h3><p class="muted">Create a teacher login account and add the teacher to the academy directory.</p><form id="teacherRegisterForm"><div class="form-grid"><div><label for="teacherFullName">Full name *</label><input id="teacherFullName" required minlength="2"></div><div><label for="teacherEmail">Email address *</label><input id="teacherEmail" type="email" required></div><div><label for="teacherPassword">Temporary password *</label><input id="teacherPassword" type="password" minlength="8" required autocomplete="new-password"></div><div><label for="teacherPhone">Phone</label><input id="teacherPhone" type="tel" placeholder="09..."></div><div><label for="teacherSubject">Teaching subject</label><input id="teacherSubject" placeholder="English, Mathematics..."></div></div><div class="form-actions"><button id="saveTeacherBtn" type="submit">Register Teacher</button></div><p id="teacherRegisterMessage" class="form-message" role="status"></p></form></div><div id="teacherDirectory" class="panel" style="margin-top:16px"><h3>Registered Teachers</h3><div class="empty">Loading teacher records…</div></div>`;
-const loadTeacherDirectory=async()=>{const box=$("teacherDirectory");try{const r=await db.from("teachers").select("full_name,email,phone,subject").order("full_name").limit(100);if(r.error)throw r.error;const rows=r.data||[];box.innerHTML="<h3>Registered Teachers</h3>"+(rows.length?'<table class="table"><thead><tr><th>Name</th><th>Email</th><th>Phone</th><th>Subject</th></tr></thead><tbody>'+rows.map(x=>'<tr>'+[x.full_name,x.email,x.phone,x.subject].map(v=>'<td>'+esc(v)+'</td>').join("")+'</tr>').join("")+'</tbody></table>':'<div class="empty">No teachers are registered yet. Use the form above.</div>');}catch(err){box.innerHTML='<h3>Registered Teachers</h3><div class="empty">Could not load teacher records: '+esc(err.message)+'</div>';}}; 
-$("teacherRegisterForm").onsubmit=async e=>{e.preventDefault();const btn=$("saveTeacherBtn"),msg=$("teacherRegisterMessage");btn.disabled=true;btn.textContent="Registering…";msg.textContent="";try{const {data,error}=await db.functions.invoke("admin-create-account",{body:{account_type:"teacher",email:$("teacherEmail").value.trim(),full_name:$("teacherFullName").value.trim(),password:$("teacherPassword").value,phone:$("teacherPhone").value.trim(),subject:$("teacherSubject").value.trim()}});if(error)throw error;if(data?.error)throw new Error(data.error);msg.style.color="#067647";msg.textContent="Teacher account created successfully. Login email: "+$("teacherEmail").value.trim();$("teacherRegisterForm").reset();await loadTeacherDirectory();}catch(err){msg.style.color="#b42318";let detail=err?.message||"Teacher registration failed.";try{if(err?.context&&typeof err.context.json==="function"){const body=await err.context.json();detail=body?.error||body?.message||detail;}}catch(_){}msg.textContent=detail;}finally{btn.disabled=false;btn.textContent="Register Teacher";}};
-await loadTeacherDirectory();return;
-}
-if(key==="accounts"){
-if(profile?.role!=="admin"){$("tableArea").innerHTML='<div class="empty">Administrator access only.</div>';return;}
-$("tableTitle").textContent="Create a login account";
-$("tableArea").innerHTML=`<form id="accountForm">
-<p class="muted">Create a login account for a Student, Parent or Teacher.</p>
-<div class="form-grid">
-<div><label for="newAccountType">Account type</label><select id="newAccountType"><option value="student">Student</option><option value="parent">Parent</option><option value="teacher">Teacher</option></select></div>
-<div class="studentOnly"><label for="newAccountId">Student Login ID *</label><input id="newAccountId" required minlength="3" maxlength="40" placeholder="e.g. EO-001"></div>
-<div><label for="newAccountName">Full name *</label><input id="newAccountName" required minlength="2" maxlength="120"></div>
-<div><label for="newAccountPassword">Temporary password *</label><input id="newAccountPassword" type="password" required minlength="8" autocomplete="new-password" placeholder="At least 8 characters"></div>
-<div class="emailAccount"><label for="newParentEmail">Email address *</label><input id="newParentEmail" type="email" autocomplete="email" placeholder="name@example.com"></div>
-<div class="teacherOnly" hidden><label for="newTeacherPhone">Teacher phone</label><input id="newTeacherPhone" type="tel" placeholder="09..."></div>
-<div class="teacherOnly" hidden><label for="newTeacherSubject">Teaching subject</label><input id="newTeacherSubject" placeholder="e.g. English, Mathematics"></div>
-<div class="studentOnly"><label for="newAccountGrade">Grade</label><input id="newAccountGrade" placeholder="e.g. Grade 8"></div>
-<div class="studentOnly"><label for="newAccountSection">Section</label><input id="newAccountSection" placeholder="e.g. A"></div>
-<div class="parentOnly" hidden><label for="linkedStudentCode">Child Student ID (optional)</label><input id="linkedStudentCode" placeholder="Enter existing Student ID"></div>
-</div>
-<div class="form-actions"><button id="createAccountBtn" type="submit">Create Account</button></div>
-<div id="accountMessage" class="form-message" role="status" aria-live="polite"></div>
-</form>`;
-const type=$("newAccountType");
-const refreshFields=()=>{document.querySelectorAll(".studentOnly").forEach(x=>x.hidden=type.value!=="student");document.querySelectorAll(".parentOnly").forEach(x=>x.hidden=type.value!=="parent");document.querySelectorAll(".emailAccount").forEach(x=>x.hidden=type.value==="student");document.querySelectorAll(".teacherOnly").forEach(x=>x.hidden=type.value!=="teacher");$("newParentEmail").required=type.value!=="student";$("newParentEmail").placeholder=type.value==="parent"?"parent@example.com":"teacher@example.com";$("newAccountId").required=type.value==="student";};
-type.onchange=refreshFields;refreshFields();
-$("accountForm").onsubmit=async e=>{
-e.preventDefault();const btn=$("createAccountBtn"),msg=$("accountMessage");btn.disabled=true;btn.textContent="Creating…";msg.textContent="";
-try{
-const {data,error}=await db.functions.invoke("admin-create-account",{body:{account_type:type.value,login_id:$("newAccountId").value.trim(),email:$("newParentEmail").value.trim(),full_name:$("newAccountName").value.trim(),password:$("newAccountPassword").value,grade:$("newAccountGrade").value.trim(),section:$("newAccountSection").value.trim(),student_code:$("linkedStudentCode").value.trim(),phone:$("newTeacherPhone").value.trim(),subject:$("newTeacherSubject").value.trim()}});
-if(error)throw error;if(data?.error)throw new Error(data.error);
-msg.style.color="#067647";msg.textContent=type.value==="student"?"Student account created. Student ID: "+data.login_id+". Share the password privately.":(type.value==="parent"?"Parent":"Teacher")+" account created. Login email: "+$("newParentEmail").value.trim()+". Share the password privately.";
-$("accountForm").reset();refreshFields();
-}catch(err){msg.style.color="#b42318";let detail=err?.message||"Account creation failed.";try{if(err?.context&&typeof err.context.json==="function"){const body=await err.context.json();detail=body?.error||body?.message||detail;}}catch(_){ }msg.textContent=detail;}
-finally{btn.disabled=false;btn.textContent="Create Account";}
-};
-return;
-}
-if(key==="parents"){
-try{
-const {data:links,error:linkError}=await db.from("parent_students").select("student_id").eq("parent_id",profile.id);
-if(linkError)throw linkError;
-const ids=(links||[]).map(x=>x.student_id);
-if(!ids.length){$("tableArea").innerHTML='<div class="empty">No child is linked to this parent account yet. Please contact the academy administrator.</div>';return;}
-const [studentsRes,attendanceRes,resultsRes,paymentsRes]=await Promise.all([
-db.from("students").select("id,student_code,full_name,grade,section,status").in("id",ids),
-db.from("attendance").select("student_id,attendance_date,status,note").in("student_id",ids).order("attendance_date",{ascending:false}).limit(20),
-db.from("exam_results").select("student_id,marks,remark,exams(title,subject,exam_date,total_marks)").in("student_id",ids).limit(30),
-db.from("payments").select("student_id,amount,currency,status,paid_at").in("student_id",ids).order("created_at",{ascending:false}).limit(20)
-]);
-for(const r of [studentsRes,attendanceRes,resultsRes,paymentsRes])if(r.error)throw r.error;
-const names=Object.fromEntries((studentsRes.data||[]).map(x=>[x.id,x.full_name]));
-const block=(title,headers,rows)=>'<h3 style="margin-top:22px">'+title+'</h3>'+(rows.length?'<table class="table"><thead><tr>'+headers.map(esc).map(x=>'<th>'+x+'</th>').join('')+'</tr></thead><tbody>'+rows.map(row=>'<tr>'+row.map(v=>'<td>'+esc(v)+'</td>').join('')+'</tr>').join('')+'</tbody></table>':'<p class="muted">No records available yet.</p>');
-$("tableArea").innerHTML=block("My Children",["Student ID","Full name","Grade","Section","Status"],(studentsRes.data||[]).map(x=>[x.student_code,x.full_name,x.grade,x.section,x.status]))+
-block("Recent Attendance",["Student","Date","Status","Note"],(attendanceRes.data||[]).map(x=>[names[x.student_id],x.attendance_date,x.status,x.note]))+
-block("Exam Results",["Student","Exam","Subject","Marks","Total","Remark"],(resultsRes.data||[]).map(x=>[names[x.student_id],x.exams?.title,x.exams?.subject,x.marks,x.exams?.total_marks,x.remark]))+
-block("Payment Records",["Student","Amount","Currency","Status","Paid date"],(paymentsRes.data||[]).map(x=>[names[x.student_id],x.amount,x.currency,x.status,x.paid_at]));
-}catch(e){$("tableArea").innerHTML='<div class="empty">Could not load the Parent Portal. '+esc(e.message)+'</div>';}
-return;
-}
-if(key==="reports"){
-if(!["admin","teacher"].includes(profile?.role)){$("tableArea").innerHTML='<div class="empty">Staff access only.</div>';return;}
-$("tableTitle").textContent="School summary";
-const reportItems=[["Total Students","students"],["Total Teachers","teachers"],["Total Classes","classes"],["Total Exams","exams"],["Pending Payments","pending"]];
-const results=await Promise.all(reportItems.map(async item=>{
-let q=db.from(item[1]==="pending"?"payments":item[1]).select("*",{count:"exact",head:true});
-if(item[1]==="pending")q=q.eq("status","pending");
-const r=await q;return {label:item[0],count:r.count,error:r.error};
-}));
-const today=new Date().toISOString().slice(0,10);
-const todayAttendance=await db.from("attendance").select("status").eq("attendance_date",today);
-$("tableArea").innerHTML='<div class="cards">'+results.map(r=>'<div class="card"><span class="muted">'+esc(r.label)+'</span><strong>'+(r.error?"—":esc(r.count??0))+'</strong><small class="muted">'+(r.error?esc(r.error.message):"Current total")+'</small></div>').join("")+'</div>'+
-'<h3>Today attendance ('+esc(today)+')</h3>'+
-(todayAttendance.error?'<p class="muted">'+esc(todayAttendance.error.message)+'</p>':(todayAttendance.data.length?'<table class="table"><thead><tr><th>Status</th><th>Count</th></tr></thead><tbody>'+["present","absent","late","excused"].map(st=>'<tr><td>'+st+'</td><td>'+todayAttendance.data.filter(x=>x.status===st).length+'</td></tr>').join("")+'</tbody></table>':'<p class="muted">No attendance recorded today.</p>'));
-return;
-}
-if(key==="exams"&&["student","parent"].includes(profile?.role)){
-try{
-let ids=[];
-if(profile.role==="student"){
-const own=await db.from("students").select("id").eq("profile_id",profile.id);
-if(own.error)throw own.error;ids=(own.data||[]).map(x=>x.id);
-}else{
-const links=await db.from("parent_students").select("student_id").eq("parent_id",profile.id);
-if(links.error)throw links.error;ids=(links.data||[]).map(x=>x.student_id);
-}
-if(!ids.length){$("tableArea").innerHTML='<div class="empty">No linked student record was found. Contact the academy administrator.</div>';return;}
-const r=await db.from("exam_results").select("marks,remark,student_id,exams(title,subject,exam_date,total_marks)").in("student_id",ids).limit(100);
-if(r.error)throw r.error;
-const sr=await db.from("students").select("id,full_name").in("id",ids);
-if(sr.error)throw sr.error;
-const names=Object.fromEntries((sr.data||[]).map(x=>[x.id,x.full_name]));
-$("tableTitle").textContent="Your exam results";
-$("tableArea").innerHTML=r.data?.length?'<table class="table"><thead><tr><th>Student</th><th>Exam</th><th>Subject</th><th>Date</th><th>Marks</th><th>Total</th><th>Remark</th></tr></thead><tbody>'+r.data.map(x=>'<tr>'+[names[x.student_id],x.exams?.title,x.exams?.subject,x.exams?.exam_date,x.marks,x.exams?.total_marks,x.remark].map(v=>'<td>'+esc(v)+'</td>').join("")+'</tr>').join("")+'</tbody></table>':'<div class="empty">No exam results have been published yet.</div>';
-}catch(e){$("tableArea").innerHTML='<div class="empty">Could not load exam results. '+esc(e.message)+'</div>';}
-return;
-}
-if(!m.table){$("tableArea").innerHTML='<div class="empty">No report is available for this account.</div>';return;}
-if(key==="students"&&profile?.role==="admin"){
+async function renderPage(key){if(profile?.role==="parent"){$("parentLanguageWrap").style.display="inline-block";$("parentLanguage").value=parentLang();renderNav(key);await renderParentPage(key);return;}if(profile?.role==="student"){renderNav(key);await renderStudentPage(key);return;}if(profile?.role==="teacher"){renderNav(key);await renderTeacherPage(key);return;}const m=modules.find(x=>x.key===key)||modules[0];renderNav(key);$("pageTitle").textContent=m.label;$("pageDesc").textContent=m.desc;$("cards").innerHTML="";$("tableTitle").textContent=m.table?m.label:"Welcome";$("tableArea").innerHTML='<div class="empty">Loading…</div>';if(key==="students"&&profile?.role==="admin"){
 try{
 const {data:students,error}=await db.from("students").select("id,student_code,full_name,grade,section,status").order("full_name");
 if(error)throw error;
 const target=$("studentRows");
 if(!students?.length){target.innerHTML='<div class="empty">No student records found yet. Use Add Student above to register the first student.</div>';return;}
-target.innerHTML='<div id="studentEditPanel" class="panel" hidden style="margin-bottom:16px"></div><table class="table"><thead><tr><th>Student ID</th><th>Full Name</th><th>Grade</th><th>Section</th><th>Status</th><th>Action</th></tr></thead><tbody>'+students.map(x=>'<tr><td>'+esc(x.student_code)+'</td><td>'+esc(x.full_name)+'</td><td>'+esc(x.grade)+'</td><td>'+esc(x.section)+'</td><td>'+esc(x.status)+'</td><td><button type="button" data-edit-student="'+esc(x.id)+'">Edit</button></td></tr>').join('')+'</tbody></table>';
-target.querySelectorAll("[data-edit-student]").forEach(btn=>btn.onclick=()=>{
-const row=students.find(x=>x.id===btn.dataset.editStudent);if(!row)return;
+target.innerHTML='<div style="margin-bottom:14px"><button type="button" id="editOneStudentBtn">Edit Student Information</button><div id="studentEditPanel" class="panel" hidden style="margin-top:14px"></div></div><table class="table"><thead><tr><th>Student ID</th><th>Full Name</th><th>Grade</th><th>Section</th><th>Status</th></tr></thead><tbody>'+students.map(x=>'<tr><td>'+esc(x.student_code)+'</td><td>'+esc(x.full_name)+'</td><td>'+esc(x.grade)+'</td><td>'+esc(x.section)+'</td><td>'+esc(x.status)+'</td></tr>').join('')+'</tbody></table>';
+$("editOneStudentBtn").onclick=()=>{
 const panel=$("studentEditPanel");panel.hidden=false;
-panel.innerHTML='<h3>Edit Student Information</h3><form id="editStudentForm"><div class="form-grid"><div><label>Student ID</label><input id="editStudentCode" maxlength="40" value="'+esc(row.student_code||"")+'"></div><div><label>Full Name *</label><input id="editStudentName" maxlength="120" required value="'+esc(row.full_name||"")+'"></div><div><label>Grade</label><input id="editStudentGrade" maxlength="30" value="'+esc(row.grade||"")+'"></div><div><label>Section</label><input id="editStudentSection" maxlength="20" value="'+esc(row.section||"")+'"></div><div><label>Status</label><select id="editStudentStatus"><option value="active" '+(row.status==="active"?"selected":"")+'>Active</option><option value="inactive" '+(row.status==="inactive"?"selected":"")+'>Inactive</option></select></div></div><div class="form-actions"><button id="updateStudentBtn" type="submit">Save Changes</button><button id="cancelEditStudent" class="secondary" type="button">Cancel</button></div><div id="editStudentMessage" class="form-message" role="status"></div></form>';
-panel.scrollIntoView({behavior:"smooth",block:"center"});
+panel.innerHTML='<h3>Edit Student Information</h3><form id="editStudentForm"><div class="form-grid"><div><label>Select Student</label><select id="editStudentChoice" required><option value="">Choose a student</option>'+students.map(x=>'<option value="'+esc(x.id)+'">'+esc((x.student_code?x.student_code+" — ":"")+x.full_name)+'</option>').join('')+'</select></div><div><label>Student ID</label><input id="editStudentCode" maxlength="40"></div><div><label>Full Name *</label><input id="editStudentName" maxlength="120" required></div><div><label>Grade</label><input id="editStudentGrade" maxlength="30"></div><div><label>Section</label><input id="editStudentSection" maxlength="20"></div><div><label>Status</label><select id="editStudentStatus"><option value="active">Active</option><option value="inactive">Inactive</option></select></div></div><div class="form-actions"><button id="updateStudentBtn" type="submit">Save Changes</button><button id="cancelEditStudent" class="secondary" type="button">Cancel</button></div><div id="editStudentMessage" class="form-message" role="status"></div></form>';
+const fill=()=>{const row=students.find(x=>x.id===$("editStudentChoice").value);$("editStudentCode").value=row?.student_code||"";$("editStudentName").value=row?.full_name||"";$("editStudentGrade").value=row?.grade||"";$("editStudentSection").value=row?.section||"";$("editStudentStatus").value=row?.status||"active";};
+$("editStudentChoice").onchange=fill;
 $("cancelEditStudent").onclick=()=>{panel.hidden=true;panel.innerHTML="";};
-$("editStudentForm").onsubmit=async e=>{e.preventDefault();const save=$("updateStudentBtn"),msg=$("editStudentMessage");save.disabled=true;save.textContent="Saving…";const payload={student_code:$("editStudentCode").value.trim()||null,full_name:$("editStudentName").value.trim(),grade:$("editStudentGrade").value.trim()||null,section:$("editStudentSection").value.trim()||null,status:$("editStudentStatus").value};try{if(!payload.full_name)throw new Error("Full name is required.");const {error:updateError}=await db.from("students").update(payload).eq("id",row.id);if(updateError)throw updateError;await renderPage("students");}catch(err){msg.textContent=err.message||"Student information could not be updated.";msg.style.color="#b42318";save.disabled=false;save.textContent="Save Changes";}};
-});
+$("editStudentForm").onsubmit=async e=>{e.preventDefault();const row=students.find(x=>x.id===$("editStudentChoice").value);if(!row){$("editStudentMessage").textContent="Please select a student.";return;}const save=$("updateStudentBtn"),msg=$("editStudentMessage");save.disabled=true;save.textContent="Saving…";const payload={student_code:$("editStudentCode").value.trim()||null,full_name:$("editStudentName").value.trim(),grade:$("editStudentGrade").value.trim()||null,section:$("editStudentSection").value.trim()||null,status:$("editStudentStatus").value};try{if(!payload.full_name)throw new Error("Full name is required.");const {error:updateError}=await db.from("students").update(payload).eq("id",row.id);if(updateError)throw updateError;await renderPage("students");}catch(err){msg.textContent=err.message||"Student information could not be updated.";msg.style.color="#b42318";save.disabled=false;save.textContent="Save Changes";}};
+panel.scrollIntoView({behavior:"smooth",block:"center"});
+};
 }catch(e){$("studentRows").innerHTML='<div class="empty">Could not load student records: '+esc(e.message||"Database error")+'</div>';}
 return;
 }
