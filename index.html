@@ -97,12 +97,12 @@ if(!student){set("Student Dashboard","Your school learning space",'<div class="e
 const sid=student.id;
 if(!isValidUuid(sid))throw new Error("The student record has an invalid student ID. Ask the administrator to check the students table.");
 const hasClass=isValidUuid(student.class_id);
+const tagged=(name,promise)=>promise.then(r=>{if(r.error)throw new Error(name+": "+r.error.message);return r;});
 const [att,res,exams]=await Promise.all([
-db.from("attendance").select("attendance_date,status").eq("student_id",sid).order("attendance_date",{ascending:false}).limit(120),
-db.from("exam_results").select("marks,remark,exams(title,subject,exam_date,total_marks)").eq("student_id",sid).limit(100),
-hasClass?db.from("exams").select("title,subject,exam_date,total_marks").eq("is_published",true).eq("class_id",student.class_id).gte("exam_date",new Date().toISOString().slice(0,10)).order("exam_date",{ascending:true}).limit(10):Promise.resolve({data:[],error:null})
+tagged("Attendance query",db.from("attendance").select("attendance_date,status").eq("student_id",sid).order("attendance_date",{ascending:false}).limit(120)),
+tagged("Exam results query",db.from("exam_results").select("marks,remark,exams(title,subject,exam_date,total_marks)").eq("student_id",sid).limit(100)),
+tagged("Upcoming exams query",hasClass?db.from("exams").select("title,subject,exam_date,total_marks").eq("is_published",true).eq("class_id",student.class_id).gte("exam_date",new Date().toISOString().slice(0,10)).order("exam_date",{ascending:true}).limit(10):Promise.resolve({data:[],error:null}))
 ]);
-for(const r of [att,res,exams])if(r.error)throw r.error;
 const records=att.data||[],present=records.filter(x=>String(x.status||"").toLowerCase()==="present").length;
 const absent=records.filter(x=>String(x.status||"").toLowerCase()==="absent").length;
 const late=records.filter(x=>String(x.status||"").toLowerCase()==="late").length;
