@@ -586,14 +586,14 @@ const {data:students,error}=await db.from("students").select("id,student_code,fu
 if(error)throw error;
 const target=$("studentRows");
 if(!students?.length){target.innerHTML='<div class="empty">No student records found yet. Use Add Student above to register the first student.</div>';return;}
-target.innerHTML='<table class="table"><thead><tr><th>Student ID</th><th>Full Name</th><th>Grade</th><th>Section</th><th>Status</th></tr></thead><tbody>'+students.map(x=>'<tr><td>'+esc(x.student_code)+'</td><td><button type="button" class="link-button" data-edit-student="'+esc(x.id)+'" title="Click the student name to correct it">'+esc(x.full_name)+'</button></td><td>'+esc(x.grade)+'</td><td>'+esc(x.section)+'</td><td>'+esc(x.status)+'</td></tr>').join('')+'</tbody></table>';
-target.querySelectorAll("[data-edit-student]").forEach(btn=>btn.onclick=async()=>{
+target.innerHTML='<div id="studentEditPanel" class="panel" hidden style="margin-bottom:16px"></div><table class="table"><thead><tr><th>Student ID</th><th>Full Name</th><th>Grade</th><th>Section</th><th>Status</th><th>Action</th></tr></thead><tbody>'+students.map(x=>'<tr><td>'+esc(x.student_code)+'</td><td>'+esc(x.full_name)+'</td><td>'+esc(x.grade)+'</td><td>'+esc(x.section)+'</td><td>'+esc(x.status)+'</td><td><button type="button" data-edit-student="'+esc(x.id)+'">Edit</button></td></tr>').join('')+'</tbody></table>';
+target.querySelectorAll("[data-edit-student]").forEach(btn=>btn.onclick=()=>{
 const row=students.find(x=>x.id===btn.dataset.editStudent);if(!row)return;
-const next=prompt("Enter the corrected student full name:",row.full_name||"");if(next===null)return;
-const full_name=next.trim();if(!full_name){alert("Student name cannot be empty.");return;}
-btn.disabled=true;
-try{const {error:updateError}=await db.from("students").update({full_name}).eq("id",row.id);if(updateError)throw updateError;await renderPage("students");}
-catch(err){alert("Student name could not be updated: "+(err.message||"Database error"));btn.disabled=false;}
+const panel=$("studentEditPanel");panel.hidden=false;
+panel.innerHTML='<h3>Edit Student Information</h3><form id="editStudentForm"><div class="form-grid"><div><label>Student ID</label><input id="editStudentCode" maxlength="40" value="'+esc(row.student_code||"")+'"></div><div><label>Full Name *</label><input id="editStudentName" maxlength="120" required value="'+esc(row.full_name||"")+'"></div><div><label>Grade</label><input id="editStudentGrade" maxlength="30" value="'+esc(row.grade||"")+'"></div><div><label>Section</label><input id="editStudentSection" maxlength="20" value="'+esc(row.section||"")+'"></div><div><label>Status</label><select id="editStudentStatus"><option value="active" '+(row.status==="active"?"selected":"")+'>Active</option><option value="inactive" '+(row.status==="inactive"?"selected":"")+'>Inactive</option></select></div></div><div class="form-actions"><button id="updateStudentBtn" type="submit">Save Changes</button><button id="cancelEditStudent" class="secondary" type="button">Cancel</button></div><div id="editStudentMessage" class="form-message" role="status"></div></form>';
+panel.scrollIntoView({behavior:"smooth",block:"center"});
+$("cancelEditStudent").onclick=()=>{panel.hidden=true;panel.innerHTML="";};
+$("editStudentForm").onsubmit=async e=>{e.preventDefault();const save=$("updateStudentBtn"),msg=$("editStudentMessage");save.disabled=true;save.textContent="Saving…";const payload={student_code:$("editStudentCode").value.trim()||null,full_name:$("editStudentName").value.trim(),grade:$("editStudentGrade").value.trim()||null,section:$("editStudentSection").value.trim()||null,status:$("editStudentStatus").value};try{if(!payload.full_name)throw new Error("Full name is required.");const {error:updateError}=await db.from("students").update(payload).eq("id",row.id);if(updateError)throw updateError;await renderPage("students");}catch(err){msg.textContent=err.message||"Student information could not be updated.";msg.style.color="#b42318";save.disabled=false;save.textContent="Save Changes";}};
 });
 }catch(e){$("studentRows").innerHTML='<div class="empty">Could not load student records: '+esc(e.message||"Database error")+'</div>';}
 return;
