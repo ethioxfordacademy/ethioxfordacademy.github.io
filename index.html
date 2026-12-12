@@ -586,14 +586,14 @@ const {data:students,error}=await db.from("students").select("id,student_code,fu
 if(error)throw error;
 const target=$("studentRows");
 if(!students?.length){target.innerHTML='<div class="empty">No student records found yet. Use Add Student above to register the first student.</div>';return;}
-target.innerHTML='<table class="table"><thead><tr><th>Student ID</th><th>Full Name</th><th>Grade</th><th>Section</th><th>Status</th><th>Action</th></tr></thead><tbody>'+students.map(x=>'<tr><td>'+esc(x.student_code)+'</td><td>'+esc(x.full_name)+'</td><td>'+esc(x.grade)+'</td><td>'+esc(x.section)+'</td><td>'+esc(x.status)+'</td><td><button type="button" data-edit-student="'+esc(x.id)+'">Edit Name</button></td></tr>').join('')+'</tbody></table>';
+target.innerHTML='<table class="table"><thead><tr><th>Student ID</th><th>Full Name</th><th>Grade</th><th>Section</th><th>Status</th></tr></thead><tbody>'+students.map(x=>'<tr><td>'+esc(x.student_code)+'</td><td><button type="button" class="link-button" data-edit-student="'+esc(x.id)+'" title="Click the student name to correct it">'+esc(x.full_name)+'</button></td><td>'+esc(x.grade)+'</td><td>'+esc(x.section)+'</td><td>'+esc(x.status)+'</td></tr>').join('')+'</tbody></table>';
 target.querySelectorAll("[data-edit-student]").forEach(btn=>btn.onclick=async()=>{
 const row=students.find(x=>x.id===btn.dataset.editStudent);if(!row)return;
 const next=prompt("Enter the corrected student full name:",row.full_name||"");if(next===null)return;
 const full_name=next.trim();if(!full_name){alert("Student name cannot be empty.");return;}
-btn.disabled=true;btn.textContent="Saving…";
+btn.disabled=true;
 try{const {error:updateError}=await db.from("students").update({full_name}).eq("id",row.id);if(updateError)throw updateError;await renderPage("students");}
-catch(err){alert("Student name could not be updated: "+(err.message||"Database error"));btn.disabled=false;btn.textContent="Edit Name";}
+catch(err){alert("Student name could not be updated: "+(err.message||"Database error"));btn.disabled=false;}
 });
 }catch(e){$("studentRows").innerHTML='<div class="empty">Could not load student records: '+esc(e.message||"Database error")+'</div>';}
 return;
