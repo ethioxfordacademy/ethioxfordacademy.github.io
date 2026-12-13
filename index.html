@@ -501,7 +501,7 @@ if(key==="attendance"&&profile?.role==="admin"){
   if(sr.error)throw new Error("Students: "+sr.error.message);
   const students=sr.data||[];
   // Normalize Grade/Section matching so students appear even if class_id is missing or outdated.
-  const norm=v=>String(v??"").trim().toLowerCase().replace(/\\s+/g," ");
+  const norm=v=>String(v??"").trim().toLowerCase().replace(/\s+/g," ");
   const sameGroup=(a,b)=>norm(a.grade)===norm(b.grade)&&norm(a.section)===norm(b.section)&&!!norm(a.grade)&&!!norm(a.section);
   const fallbackGroups=[];
   students.filter(x=>x.grade&&x.section).forEach(st=>{if(!registeredClasses.some(c=>sameGroup(c,st))&&!fallbackGroups.some(c=>sameGroup(c,st)))fallbackGroups.push({grade:st.grade,section:st.section,_key:"group:"+encodeURIComponent(norm(st.grade))+"|"+encodeURIComponent(norm(st.section))});});
@@ -515,7 +515,8 @@ if(key==="attendance"&&profile?.role==="admin"){
   let marked=[];
   const renderRegister=async()=>{
    const cid=$("adminAttClass").value,date=$("adminAttDate").value;
-   const selectedClass=classes.find(x=>(x._key||x.id)===cid);\n    const list=selectedClass?students.filter(x=>classMatches(x,selectedClass)):[];
+   const selectedClass=classes.find(x=>(x._key||x.id)===cid);
+    const list=selectedClass?students.filter(x=>classMatches(x,selectedClass)):[];
    if(!cid){$("adminAttMarkRows").innerHTML='<div class="empty">Choose a class to see its students.</div>';marked=[];return;}
    if(!date){$("adminAttMarkRows").innerHTML='<div class="empty">Choose an attendance date.</div>';marked=[];return;}
    if(!list.length){$("adminAttMarkRows").innerHTML='<div class="empty">No students are linked to this class. Check each student’s class assignment.</div>';marked=[];return;}
