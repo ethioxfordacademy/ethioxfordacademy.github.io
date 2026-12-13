@@ -520,7 +520,9 @@ if(key==="results"&&profile?.role==="admin"){
   if(studentsRes.error)throw new Error("Registered students: "+studentsRes.error.message);
   const students=studentsRes.data||[];
   const studentMap=new Map(students.map(x=>[x.id,x]));
-  box.innerHTML=exams.map(exam=>{
+  const examOptions=exams.map(x=>'<option value="'+esc(x.id)+'">'+esc(x.title||"Exam")+' — '+esc(x.subject||"")+'</option>').join("");
+  const studentOptions=students.map(x=>'<option value="'+esc(x.id)+'">'+esc(x.full_name||"Student")+' ('+esc(x.student_code||"No ID")+')</option>').join("");
+  box.innerHTML='<div class="panel" style="border:2px solid #f0b429;margin-bottom:18px"><h3>✏️ Edit / Correct Student Result</h3><p class="muted">Choose an exam and student. Existing marks will load automatically. You can correct or enter a missing result here.</p><div class="form-grid"><div><label>Exam</label><select id="quickEditExam"><option value="">Choose exam</option>'+examOptions+'</select></div><div><label>Student</label><select id="quickEditStudent"><option value="">Choose student</option>'+studentOptions+'</select></div><div><label>Corrected mark</label><input id="quickEditMarks" type="number" min="0" step="0.5" placeholder="Enter corrected mark"></div><div><label>Teacher remark</label><input id="quickEditRemark" maxlength="250" placeholder="Optional remark"></div></div><div class="form-actions"><button type="button" id="quickEditLoad" class="secondary">Load Existing Result</button><button type="button" id="quickEditSave">Save Corrected Result</button></div><p id="quickEditStatus" class="form-message" role="status"></p></div>'+exams.map(exam=>{
    const list=results.filter(x=>x.exam_id===exam.id);
    const resultMap=new Map(list.map(x=>[x.student_id,x]));
    const publishedCount=list.filter(x=>x.is_published===true).length;
@@ -530,6 +532,30 @@ if(key==="results"&&profile?.role==="admin"){
    }).join(""):'<tr><td colspan="7" class="empty">No registered students are visible to this admin account.</td></tr>';
    return '<div class="panel" style="margin:14px 0"><h3>'+esc(exam.title||"Exam")+' — '+esc(exam.subject||"")+'</h3><p class="muted">Date: '+esc(exam.exam_date||"—")+' | Total marks: '+esc(exam.total_marks??"—")+' | Marks entered: '+list.length+' | Published: '+publishedCount+'</p><div style="overflow-x:auto"><table class="table"><thead><tr><th>Student</th><th>Student ID</th><th>Marks</th><th>Total</th><th>Teacher remark</th><th>Status</th><th>Edit</th></tr></thead><tbody>'+rows+'</tbody></table></div><div class="form-actions"><button type="button" data-release-exam="'+esc(exam.id)+'" '+(!list.length||publishedCount===list.length?"disabled":"")+'>'+(list.length&&publishedCount===list.length?"Already Published":"Publish Results to Students & Parents")+'</button><button type="button" class="secondary" data-hide-exam="'+esc(exam.id)+'" '+(!publishedCount?"disabled":"") +'>Hide Results</button></div></div>';
   }).join("");
+  const qeStatus=$("quickEditStatus");
+  $("quickEditLoad").onclick=()=>{
+   const ex=$("quickEditExam").value,st=$("quickEditStudent").value;
+   if(!ex||!st){qeStatus.textContent="Choose both exam and student.";return;}
+   const found=results.find(x=>x.exam_id===ex&&x.student_id===st);
+   $("quickEditMarks").value=found?found.marks:"";
+   $("quickEditRemark").value=found?.remark||"";
+   qeStatus.textContent=found?"Existing result loaded. Edit the fields and save.":"No result exists yet. Enter the student's mark and save.";
+  };
+  $("quickEditSave").onclick=async()=>{
+   const ex=$("quickEditExam").value,st=$("quickEditStudent").value,raw=$("quickEditMarks").value.trim();
+   const exam=exams.find(x=>x.id===ex),marks=Number(raw),total=Number(exam?.total_marks);
+   if(!ex||!st){qeStatus.textContent="Choose both exam and student.";return;}
+   if(raw===""||!Number.isFinite(marks)||marks<0||marks>total){qeStatus.textContent="Enter a mark from 0 to "+total+".";return;}
+   const b=$("quickEditSave");b.disabled=true;qeStatus.textContent="Saving corrected result…";
+   try{
+    const saved=await db.from("exam_results").upsert({exam_id:ex,student_id:st,marks,remark:$("quickEditRemark").value.trim()||null,is_published:false},{onConflict:"exam_id,student_id"}).select("id").maybeSingle();
+    if(saved.error)throw saved.error;
+    if(!saved.data)throw new Error("Save was not confirmed. Check database permissions.");
+    qeStatus.style.color="#067647";qeStatus.textContent="Corrected result saved. It is Pending; publish it again when ready.";
+    await renderPage("results");
+   }catch(e){qeStatus.style.color="#b42318";qeStatus.textContent=(e.code?e.code+" — ":"")+e.message;}
+   finally{b.disabled=false;}
+  };
   box.querySelectorAll("[data-edit-result]").forEach(btn=>btn.onclick=async()=>{
    const studentId=btn.dataset.student,examId=btn.dataset.exam,marks=Number($("editMarks-"+studentId).value),total=Number(btn.dataset.total),remark=$("editRemark-"+studentId).value.trim();
    if($("editMarks-"+studentId).value.trim()===""||!Number.isFinite(marks)||marks<0||marks>total){msg.style.color="#b42318";msg.textContent="Enter marks between 0 and "+total+".";return;}
