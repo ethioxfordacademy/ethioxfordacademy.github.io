@@ -500,13 +500,14 @@ if(key==="attendance"&&profile?.role==="admin"){
   const sr=await withTimeout(db.from("students").select("id,student_code,full_name,grade,section,class_id").order("full_name"),"Students");
   if(sr.error)throw new Error("Students: "+sr.error.message);
   const students=sr.data||[];
-  // Include Grade/Section groups from student records when class_id is not linked.
-  const sameGroup=(a,b)=>String(a.grade||"").trim().toLowerCase()===String(b.grade||"").trim().toLowerCase()&&String(a.section||"").trim().toLowerCase()===String(b.section||"").trim().toLowerCase();
+  // Normalize Grade/Section matching so students appear even if class_id is missing or outdated.
+  const norm=v=>String(v??"").trim().toLowerCase().replace(/\\s+/g," ");
+  const sameGroup=(a,b)=>norm(a.grade)===norm(b.grade)&&norm(a.section)===norm(b.section)&&!!norm(a.grade)&&!!norm(a.section);
   const fallbackGroups=[];
-  students.filter(x=>x.grade&&x.section&&!x.class_id).forEach(st=>{if(!registeredClasses.some(c=>sameGroup(c,st))&&!fallbackGroups.some(c=>sameGroup(c,st)))fallbackGroups.push({grade:st.grade,section:st.section,_key:"group:"+encodeURIComponent(String(st.grade).trim())+"|"+encodeURIComponent(String(st.section).trim())});});
+  students.filter(x=>x.grade&&x.section).forEach(st=>{if(!registeredClasses.some(c=>sameGroup(c,st))&&!fallbackGroups.some(c=>sameGroup(c,st)))fallbackGroups.push({grade:st.grade,section:st.section,_key:"group:"+encodeURIComponent(norm(st.grade))+"|"+encodeURIComponent(norm(st.section))});});
   const classes=[...registeredClasses,...fallbackGroups];
   const classLabel=x=>[x.grade||x.name||"Class",x.section?"Section "+x.section:""].filter(Boolean).join(" — ");
-  const classMatches=(student,choice)=>choice._key?(!student.class_id&&sameGroup(student,choice)):(student.class_id===choice.id||(!student.class_id&&sameGroup(student,choice)));
+  const classMatches=(student,choice)=>sameGroup(student,choice)||(!choice._key&&student.class_id===choice.id);
   $("adminAttClass").innerHTML='<option value="">'+(classes.length?"Choose class":"No classes or student Grade/Section found")+'</option>'+classes.map(x=>'<option value="'+esc(x._key||x.id)+'">'+esc(classLabel(x))+'</option>').join("");
   $("adminAttHistoryClass").innerHTML='<option value="">All classes</option>'+classes.map(x=>'<option value="'+esc(x._key||x.id)+'">'+esc(classLabel(x))+'</option>').join("");
   if(!classes.length)throw new Error("No classes found. Add Grade and Section to student records, or register a class in Admin Dashboard → Classes.");
