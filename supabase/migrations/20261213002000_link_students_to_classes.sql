@@ -12,13 +12,13 @@ from public.classes c
 where s.class_id is null
   and nullif(trim(s.grade),'') is not null
   and nullif(trim(s.section),'') is not null
-  and lower(regexp_replace(trim(s.grade), '^grade\\s*', '', 'i')) =
-      lower(regexp_replace(trim(c.grade), '^grade\\s*', '', 'i'))
+  and lower(regexp_replace(trim(s.grade), '^grade\s*', '', 'i')) =
+      lower(regexp_replace(trim(c.grade), '^grade\s*', '', 'i'))
   and lower(trim(s.section)) = lower(trim(c.section))
   and (
     select count(*) from public.classes c2
-    where lower(regexp_replace(trim(c2.grade), '^grade\\s*', '', 'i')) =
-          lower(regexp_replace(trim(s.grade), '^grade\\s*', '', 'i'))
+    where lower(regexp_replace(trim(c2.grade), '^grade\s*', '', 'i')) =
+          lower(regexp_replace(trim(s.grade), '^grade\s*', '', 'i'))
       and lower(trim(c2.section)) = lower(trim(s.section))
   ) = 1;
 
