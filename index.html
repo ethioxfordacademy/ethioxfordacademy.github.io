@@ -473,10 +473,20 @@ async function renderPage(key){if(profile?.role==="parent"){$("parentLanguageWra
   const [cr,sr]=await Promise.all([db.from("classes").select("id,grade,section").order("grade").order("section"),db.from("students").select("id,student_code,full_name,grade,section,class_id").order("full_name").limit(2000)]);
   if(cr.error)throw new Error("Classes: "+cr.error.message);
   if(sr.error)throw new Error("Students: "+sr.error.message);
-  const classes=cr.data||[],students=sr.data||[];
+  let classes=cr.data||[];
+  const students=sr.data||[];
   const norm=v=>String(v??"").trim().toLowerCase().replace(/\s+/g," ").replace(/^grade\s*/,"").replace(/^section\s*/,"");
+  // If no class rows exist yet, build the missing Grade/Section classes from real student records.
+  if(!classes.length){
+    const pairs=[...new Map(students.filter(st=>String(st.grade||"").trim()&&String(st.section||"").trim()).map(st=>[norm(st.grade)+"|"+norm(st.section),{grade:String(st.grade).trim(),section:String(st.section).trim()}])).values()];
+    if(pairs.length){
+      const created=await db.from("classes").insert(pairs).select("id,grade,section");
+      if(!created.error)classes=created.data||[];
+    }
+  }
   const belongs=(st,c)=>(!!st.class_id&&st.class_id===c.id)|| (!!st.grade&&!!c.grade&&norm(st.grade)===norm(c.grade)&&(!st.section||!c.section||norm(st.section)===norm(c.section)));
-  $("awClass").innerHTML='<option value="">Choose class</option>'+classes.map(c=>'<option value="'+esc(c.id)+'">'+esc([c.grade||c.name||"Class",c.section].filter(Boolean).join(" — "))+'</option>').join("");
+  const classPlaceholder=classes.length?"Choose class":"No classes found — register students with Grade and Section first";
+  $("awClass").innerHTML='<option value="">'+classPlaceholder+'</option>'+classes.map(c=>'<option value="'+esc(c.id)+'">'+esc([c.grade||c.name||"Class",c.section].filter(Boolean).join(" — "))+'</option>').join("");
   const tableRows=(rows,cols)=>rows.length?'<div style="overflow-x:auto"><table class="table"><thead><tr>'+cols.map(x=>'<th>'+x+'</th>').join("")+'</tr></thead><tbody>'+rows.join("")+'</tbody></table></div>':'<div class="empty">No records found.</div>';
   const loadExisting=async()=>{const q=isExam?await db.from("exams").select("id,title,subject,exam_date,total_marks,class_id,is_published").order("exam_date",{ascending:false}).limit(300):await db.from("homework").select("id,title,subject,due_date,class_id,is_published").order("created_at",{ascending:false}).limit(300);if(q.error)throw q.error;const rows=q.data||[];$("adminWorkRows").innerHTML=tableRows(rows.map(x=>'<tr><td>'+esc(x.title)+'</td><td>'+esc(x.subject)+'</td><td>'+esc(classes.find(c=>c.id===x.class_id)?.grade||"—")+'</td><td>'+esc(classes.find(c=>c.id===x.class_id)?.section||"—")+'</td><td>'+esc(isExam?x.exam_date:x.due_date)+'</td><td>'+esc(isExam?x.total_marks:(x.is_published?"Published":"Draft"))+'</td></tr>'),["Title","Subject","Grade","Section",isExam?"Exam date":"Due date",isExam?"Total marks":"Status"]);return rows;};
   let exams=isExam?await loadExisting():[];
