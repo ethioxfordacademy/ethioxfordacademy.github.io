@@ -467,22 +467,45 @@ async function renderParentPage(key,selectedStudentId=null){
 }
 async function renderPage(key){if(profile?.role==="parent"){$("parentLanguageWrap").style.display="inline-block";$("parentLanguage").value=parentLang();renderNav(key);await renderParentPage(key);return;}if(profile?.role==="student"){renderNav(key);await renderStudentPage(key);return;}if(profile?.role==="teacher"){renderNav(key);await renderTeacherPage(key);return;}const m=modules.find(x=>x.key===key)||modules[0];renderNav(key);$("pageTitle").textContent=m.label;$("pageDesc").textContent=m.desc;$("cards").innerHTML="";$("tableTitle").textContent=m.table?m.label:"Welcome";$("tableArea").innerHTML='<div class="empty">Loading…</div>';if(key==="results"&&profile?.role==="admin"){
  const area=$("tableArea");
- area.innerHTML='<div class="panel"><h3>Release Student Results</h3><p class="muted">Teachers enter marks first. Review the marks, then publish the exam results. Only published results appear in student and parent accounts.</p><div id="resultReleaseRows" class="empty">Loading exams and marks…</div><p id="resultReleaseMessage" class="form-message" role="status"></p></div>';
+ area.innerHTML='<div class="panel"><h3>Release Student Results</h3><p class="muted">Review exams and teacher marks. Publish an exam to make its results visible to students and linked parents.</p><div id="resultReleaseRows" class="empty">Loading exams…</div><p id="resultReleaseMessage" class="form-message" role="status"></p></div>';
  const box=$("resultReleaseRows"),msg=$("resultReleaseMessage");
  try{
-  const q=await db.from("exam_results").select("id,exam_id,student_id,marks,remark,is_published,exams(title,subject,exam_date,total_marks,class_id),students(full_name,student_code,grade,section)").order("exam_id");
-  if(q.error)throw q.error;
-  const rows=q.data||[],grouped=new Map();
-  rows.forEach(x=>{if(!grouped.has(x.exam_id))grouped.set(x.exam_id,[]);grouped.get(x.exam_id).push(x);});
-  const entries=[...grouped.entries()];
-  if(!entries.length){box.innerHTML='<div class="empty">No marks have been entered by teachers yet.</div>';return;}
-  box.innerHTML=entries.map(([examId,list])=>{
-   const exam=list[0].exams||{},publishedCount=list.filter(x=>x.is_published).length;
-   return '<div class="panel" style="margin:14px 0"><h3>'+esc(exam.title||"Exam")+' — '+esc(exam.subject||"")+'</h3><p class="muted">Date: '+esc(exam.exam_date||"—")+' | Marks entered: '+list.length+' | Published: '+publishedCount+'</p><div style="overflow-x:auto"><table class="table"><thead><tr><th>Student</th><th>Student ID</th><th>Marks</th><th>Total</th><th>Teacher remark</th><th>Status</th></tr></thead><tbody>'+list.map(x=>'<tr><td>'+esc(x.students?.full_name||"Unknown")+'</td><td>'+esc(x.students?.student_code||"—")+'</td><td>'+esc(x.marks)+'</td><td>'+esc(exam.total_marks||"—")+'</td><td>'+esc(x.remark||"—")+'</td><td><span class="tag">'+(x.is_published?"Published":"Pending")+'</span></td></tr>').join("")+'</tbody></table></div><div class="form-actions"><button type="button" data-release-exam="'+esc(examId)+'" '+(publishedCount===list.length?"disabled":"")+'>'+(publishedCount===list.length?"Already Published":"Publish Results to Students & Parents")+'</button><button type="button" class="secondary" data-hide-exam="'+esc(examId)+'" '+(!publishedCount?"disabled":"") +'>Hide Results</button></div></div>';
+  const examsRes=await db.from("exams").select("id,title,subject,exam_date,total_marks").order("exam_date",{ascending:false}).limit(200);
+  if(examsRes.error)throw new Error("Exams: "+examsRes.error.message);
+  const exams=examsRes.data||[];
+  if(!exams.length){box.innerHTML='<div class="empty">No exams found. Create an exam first in the Exams section, then teachers can enter marks.</div>';return;}
+  const resultRes=await db.from("exam_results").select("id,exam_id,student_id,marks,remark,is_published").limit(1000);
+  if(resultRes.error)throw new Error("Exam results: "+resultRes.error.message);
+  const results=resultRes.data||[];
+  const studentIds=[...new Set(results.map(x=>x.student_id).filter(Boolean))];
+  let students=[];
+  if(studentIds.length){
+   const st=await db.from("students").select("id,full_name,student_code").in("id",studentIds);
+   if(st.error)throw new Error("Student names: "+st.error.message);
+   students=st.data||[];
+  }
+  const studentMap=new Map(students.map(x=>[x.id,x]));
+  box.innerHTML=exams.map(exam=>{
+   const list=results.filter(x=>x.exam_id===exam.id);
+   const publishedCount=list.filter(x=>x.is_published===true).length;
+   const rows=list.length?list.map(x=>{
+    const st=studentMap.get(x.student_id)||{};
+    return '<tr><td>'+esc(st.full_name||"Unknown student")+'</td><td>'+esc(st.student_code||"—")+'</td><td>'+esc(x.marks??"—")+'</td><td>'+esc(exam.total_marks??"—")+'</td><td>'+esc(x.remark||"—")+'</td><td><span class="tag">'+(x.is_published?"Published":"Pending")+'</span></td></tr>';
+   }).join(""):'<tr><td colspan="6" class="empty">No student marks have been entered for this exam yet.</td></tr>';
+   return '<div class="panel" style="margin:14px 0"><h3>'+esc(exam.title||"Exam")+' — '+esc(exam.subject||"")+'</h3><p class="muted">Date: '+esc(exam.exam_date||"—")+' | Total marks: '+esc(exam.total_marks??"—")+' | Marks entered: '+list.length+' | Published: '+publishedCount+'</p><div style="overflow-x:auto"><table class="table"><thead><tr><th>Student</th><th>Student ID</th><th>Marks</th><th>Total</th><th>Teacher remark</th><th>Status</th></tr></thead><tbody>'+rows+'</tbody></table></div><div class="form-actions"><button type="button" data-release-exam="'+esc(exam.id)+'" '+(!list.length||publishedCount===list.length?"disabled":"")+'>'+(list.length&&publishedCount===list.length?"Already Published":"Publish Results to Students & Parents")+'</button><button type="button" class="secondary" data-hide-exam="'+esc(exam.id)+'" '+(!publishedCount?"disabled":"") +'>Hide Results</button></div></div>';
   }).join("");
-  box.querySelectorAll("[data-release-exam]").forEach(btn=>btn.onclick=async()=>{btn.disabled=true;msg.textContent="Publishing…";try{const u=await db.from("exam_results").update({is_published:true}).eq("exam_id",btn.dataset.releaseExam);if(u.error)throw u.error;msg.style.color="#067647";msg.textContent="Results published. Students and linked parents can now view them.";await renderPage("results");}catch(e){msg.style.color="#b42318";msg.textContent=(e.code?e.code+" — ":"")+e.message;btn.disabled=false;}});
-  box.querySelectorAll("[data-hide-exam]").forEach(btn=>btn.onclick=async()=>{if(!confirm("Hide these results from student and parent accounts?"))return;btn.disabled=true;try{const u=await db.from("exam_results").update({is_published:false}).eq("exam_id",btn.dataset.hideExam);if(u.error)throw u.error;msg.style.color="#067647";msg.textContent="Results hidden from student and parent accounts.";await renderPage("results");}catch(e){msg.style.color="#b42318";msg.textContent=(e.code?e.code+" — ":"")+e.message;btn.disabled=false;}});
- }catch(e){box.innerHTML='<div class="empty" style="color:#b42318">Could not load result records: '+esc(e.message||"Database error")+'</div>';}
+  box.querySelectorAll("[data-release-exam]").forEach(btn=>btn.onclick=async()=>{
+   btn.disabled=true;msg.textContent="Publishing…";
+   try{const u=await db.from("exam_results").update({is_published:true}).eq("exam_id",btn.dataset.releaseExam);if(u.error)throw u.error;msg.style.color="#067647";msg.textContent="Results published successfully.";await renderPage("results");}
+   catch(e){msg.style.color="#b42318";msg.textContent=(e.code?e.code+" — ":"")+e.message;btn.disabled=false;}
+  });
+  box.querySelectorAll("[data-hide-exam]").forEach(btn=>btn.onclick=async()=>{
+   if(!confirm("Hide these results from student and parent accounts?"))return;
+   btn.disabled=true;
+   try{const u=await db.from("exam_results").update({is_published:false}).eq("exam_id",btn.dataset.hideExam);if(u.error)throw u.error;msg.style.color="#067647";msg.textContent="Results hidden.";await renderPage("results");}
+   catch(e){msg.style.color="#b42318";msg.textContent=(e.code?e.code+" — ":"")+e.message;btn.disabled=false;}
+  });
+ }catch(e){box.innerHTML='<div class="empty" style="color:#b42318">Could not load results: '+esc(e.message||"Database error")+'</div>';}
  return;
 }
 if(key==="students"&&profile?.role==="admin"){
