@@ -802,10 +802,11 @@ async function enter(user){const {data,error}=await db.from("profiles").select("
 $("loginType").addEventListener("change",()=>{const type=$("loginType").value;const idMode=type==="student";$("studentIdBox").hidden=!idMode;$("studentIdBox").style.display=idMode?"block":"none";$("emailLoginBox").hidden=idMode;$("emailLoginBox").style.display=idMode?"none":"block";$("loginIdLabel").textContent="Student ID";$("studentLoginId").placeholder="Enter your Student ID";$("loginIdLabel").htmlFor="studentLoginId";$("studentLoginId").required=idMode;$("email").required=!idMode;$("studentLoginId").disabled=!idMode;$("email").disabled=idMode;$("studentLoginId").value="";$("email").value="";$("password").value="";$("notice").textContent="";});
 $("loginType").dispatchEvent(new Event("change"));
 // Keep the entered password after sign-in attempts; do not clear it on page show.
+$("loginBtn").addEventListener("click",()=>{$("notice").textContent="Sign-in button clicked. Checking your account…";});
 $("loginForm").addEventListener("submit",async e=>{
  e.preventDefault();
- if(!db){$("notice").textContent="Login service did not load. Refresh and try again.";return;}
- const b=$("loginBtn");b.disabled=true;b.textContent="Signing in…";$("notice").textContent="";
+ if(!db){$("notice").textContent="Login service did not load. Check your internet connection and refresh.";return;}
+ const b=$("loginBtn");b.disabled=true;b.textContent="Signing in…";$("notice").textContent="Connecting to the academy login service…";
  try{
   const accountType=$("loginType").value,password=$("password").value;
   if(!password)throw new Error("Enter your password.");
