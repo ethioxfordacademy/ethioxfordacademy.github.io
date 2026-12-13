@@ -349,7 +349,7 @@ set('<div class="empty">Choose a teaching section from the menu.</div>');
 }catch(e){fail(e);}
 }
 
-async function renderParentPage(key){
+async function renderParentPage(key,selectedStudentId=null){
  const set=(title,desc,html)=>{$("pageTitle").textContent=title;$("pageDesc").textContent=desc;$("tableTitle").textContent=title;$("cards").innerHTML="";$("tableArea").innerHTML=html;};
  const h=esc, table=(heads,rows)=>rows.length?'<div class="panel"><table class="table"><thead><tr>'+heads.map(x=>'<th>'+h(x)+'</th>').join("")+'</tr></thead><tbody>'+rows.map(row=>'<tr>'+row.map(v=>'<td>'+String(v??"—")+'</td>').join("")+'</tr>').join("")+'</tbody></table></div>':'<div class="empty">No records available yet.</div>';
  const safeLink=(url,label)=>url?'<a href="'+h(url)+'" target="_blank" rel="noopener noreferrer">'+h(label||"Open")+'</a>':'—';
@@ -393,10 +393,42 @@ async function renderParentPage(key){
   const day=n=>["","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday","Sunday"][Number(n)]||String(n||"—");
   const titleMap={"dashboard":"Parent Dashboard","parent-children":"My Children","parent-performance":"Academic Performance","parent-exams":"Exams & Results","parent-homework":"Homework & Assignments","parent-attendance":"Attendance","parent-messages":"Teacher Communication","parent-announcements":"School Announcements","parent-payments":"School Payments","parent-behavior":"Behavior & Discipline","parent-timetable":"Timetable & Calendar","parent-achievements":"Achievements & Certificates","parent-resources":"Learning Resources","parent-profile":"Parent Profile"};
   const descMap={"dashboard":"A complete view of your child's learning, attendance and school life","parent-children":"Only children linked to your parent account are shown","parent-performance":"Published exam performance and attendance summary","parent-exams":"Exam marks and teacher remarks for your linked children","parent-homework":"Class assignments and each child's submission status","parent-attendance":"Daily attendance history for your linked children","parent-messages":"Messages from the academy and your child's teachers","parent-announcements":"Important academy notices","parent-payments":"Fee records for your linked children","parent-behavior":"Teacher-recorded observations and support notes","parent-timetable":"Class timetable and upcoming academy events","parent-achievements":"Student achievements and certificates","parent-resources":"Published study notes, books, videos and links","parent-profile":"Your parent account and linked children"};
+  if(key==="parent-child-detail"){
+   const kid=kids.find(x=>x.id===selectedStudentId);
+   if(!kid){set("My Children","Choose a linked child",'<div class="empty">This student is not linked to your parent account.</div>');return;}
+   const ka=attendance.filter(x=>x.student_id===kid.id), kr=results.filter(x=>x.student_id===kid.id), kp=payments.filter(x=>x.student_id===kid.id);
+   const kh=homework.filter(x=>x.class_id===kid.class_id).map(x=>{const q=submissions.find(z=>z.homework_id===x.id&&z.student_id===kid.id);return [h(x.title),h(x.subject),h(x.due_date),h(q?"Submitted":"Not submitted"),h(q?.score??"Not graded"),h(q?.feedback||"—")];});
+   const presentCount=ka.filter(x=>String(x.status).toLowerCase()==="present").length;
+   const absentCount=ka.filter(x=>String(x.status).toLowerCase()==="absent").length;
+   const lateCount=ka.filter(x=>String(x.status).toLowerCase()==="late").length;
+   const rate=ka.length?Math.round(presentCount/ka.length*100):0;
+   const kidTimetable=(timetable.data||[]).filter(x=>x.class_id===kid.class_id);
+   const kidResources=(resources.data||[]).filter(x=>x.class_id===kid.class_id);
+   set(kid.full_name+" — Complete Student Report","All available school information for this linked child",
+    '<button type="button" id="backToChildren" style="margin:0 0 16px;padding:9px 14px;border-radius:8px;background:#123b72;color:white">← Back to My Children</button>'+
+    '<div class="panel"><h3>Student information</h3>'+table(["Student ID","Name","Grade","Section","Status"],[[h(kid.student_code),h(kid.full_name),h(kid.grade),h(kid.section),h(kid.status)]])+
+    '<h3>Attendance summary</h3><div class="cards">'+card("Present",String(presentCount),"Recorded days")+card("Absent",String(absentCount),"Recorded days")+card("Late",String(lateCount),"Recorded days")+card("Attendance rate",rate+"%",ka.length+" recorded days")+'</div>'+
+    '<h3>Attendance history</h3>'+table(["Date","Status"],ka.map(x=>[h(x.attendance_date),h(x.status)]))+
+    '<h3>Exam results</h3>'+table(["Exam","Subject","Date","Marks","Total","Teacher remark"],kr.map(x=>[h(x.exams?.title),h(x.exams?.subject),h(x.exams?.exam_date),h(x.marks),h(x.exams?.total_marks),h(x.remark)]))+
+    '<h3>Homework and assignments</h3>'+table(["Assignment","Subject","Due date","Submission","Score","Feedback"],kh)+
+    '<h3>School payments</h3>'+table(["Amount","Currency","Status","Paid date","Note"],kp.map(x=>[h(x.amount),h(x.currency),h(x.status),h(x.paid_at),h(x.note)]))+
+    '<h3>Behavior and teacher observations</h3>'+table(["Date","Category","Observation"],(observations.data||[]).filter(x=>x.student_id===kid.id).map(x=>[h(x.observed_at),h(x.category),h(x.note)]))+
+    '<h3>Achievements</h3>'+table(["Achievement","Details","Date"],(ach.data||[]).filter(x=>x.student_id===kid.id).map(x=>[h(x.title),h(x.description),h(x.achieved_on)]))+
+    '<h3>Certificates</h3>'+table(["Certificate","Issued","File"],(cert.data||[]).filter(x=>x.student_id===kid.id).map(x=>[h(x.title),h(x.issued_on),safeLink(x.file_url,"View certificate")]))+
+    '<h3>Class timetable</h3>'+table(["Day","Start","End","Subject","Teacher","Room"],kidTimetable.map(x=>[h(day(x.day_of_week)),h(x.starts_at),h(x.ends_at),h(x.subjects?.name),h(x.teachers?.full_name),h(x.room)]))+
+    '<h3>Learning resources</h3>'+table(["Title","Type","Description","Resource"],kidResources.map(x=>[h(x.title),h(x.resource_type),h(x.description),safeLink(x.url,"Open")]))+'</div>');
+   $("backToChildren").onclick=()=>renderPage("parent-children");
+   return;
+  }
   if(key==="dashboard"){
    set(titleMap[key],descMap[key],'<div class="panel"><h3>Welcome, '+h(profile.full_name||"Parent")+'</h3><p class="muted">Your family learning overview</p><div class="cards">'+card("Linked children",String(kids.length),"Connected student accounts")+card("Attendance",pct+"%",attendance.length+" recorded days")+card("Present / Absent / Late",present+" / "+absent+" / "+late,"All linked children")+card("Average exam score",average,results.length+" published results")+card("Homework tasks",String(homework.length),"Assignments for linked classes")+card("Unpaid fees",String(payments.filter(x=>["pending","overdue"].includes(String(x.status).toLowerCase())).length),"Payment records")+'</div><h3>My Children</h3>'+table(["Student ID","Name","Grade","Section","Status","Academic year"],childRows)+'<h3 style="margin-top:24px">Upcoming school events</h3>'+table(["Date","Event","Type"],(events.data||[]).map(x=>[h(x.event_date),h(x.title),h(x.event_type)]))+'</div>');return;
   }
   if(key==="parent-children"){set(titleMap[key],descMap[key],table(["Student ID","Full name","Grade","Section","Status","Academic year"],childRows));return;}
+  if(key==="dashboard"){
+   set(titleMap[key],descMap[key],'<div class="panel"><h3>Welcome, '+h(profile.full_name||"Parent")+'</h3><p class="muted">Your family learning overview</p><div class="cards">'+card("Linked children",String(kids.length),"Connected student accounts")+card("Attendance",pct+"%",attendance.length+" recorded days")+card("Present / Absent / Late",present+" / "+absent+" / "+late,"All linked children")+card("Average exam score",average,results.length+" published results")+card("Homework tasks",String(homework.length),"Assignments for linked classes")+card("Unpaid fees",String(payments.filter(x=>["pending","overdue"].includes(String(x.status).toLowerCase())).length),"Payment records")+'</div><h3>My Children</h3>'+table(["Student ID","Name","Grade","Section","Status","Academic year"],childRows)+'<h3 style="margin-top:24px">Upcoming school events</h3>'+table(["Date","Event","Type"],(events.data||[]).map(x=>[h(x.event_date),h(x.title),h(x.event_type)]))+'</div>');
+   $("tableArea").querySelectorAll("[data-child-open]").forEach(b=>b.onclick=()=>renderParentPage("parent-child-detail",b.dataset.childOpen));return;
+  }
+  if(key==="parent-children"){set(titleMap[key],descMap[key],table(["Student ID","Full name","Grade","Section","Status","Academic year"],childRows));$("tableArea").querySelectorAll("[data-child-open]").forEach(b=>b.onclick=()=>renderParentPage("parent-child-detail",b.dataset.childOpen));return;}
   if(key==="parent-performance"){
    const scoreRows=results.map(x=>[h(names[x.student_id]),h(x.exams?.title),h(x.exams?.subject),h(x.marks),h(x.exams?.total_marks),h(x.remark)]);
    set(titleMap[key],descMap[key],'<div class="cards">'+card("Average exam score",average,results.length+" results")+card("Attendance rate",pct+"%",attendance.length+" days")+card("Present",String(present),"Recorded days")+card("Absent",String(absent),"Recorded days")+card("Late",String(late),"Recorded days")+'</div><h3>Exam performance</h3>'+table(["Student","Exam","Subject","Marks","Total","Teacher comment"],scoreRows));return;
