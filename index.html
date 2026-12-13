@@ -484,17 +484,60 @@ if(key==="class-assignments"&&profile?.role==="admin"){
  return;
 }
 if(key==="attendance"&&profile?.role==="admin"){
- $("tableArea").innerHTML='<div class="panel"><div class="form-grid"><div><label for="adminAttDate">Date filter</label><input id="adminAttDate" type="date"></div><div><label for="adminAttStatus">Status filter</label><select id="adminAttStatus"><option value="">All statuses</option><option value="present">Present</option><option value="absent">Absent</option><option value="late">Late</option><option value="excused">Excused</option></select></div></div></div><div id="adminAttSummary" class="cards"></div><div id="adminAttRows" class="empty">Loading attendance records…</div>';
+ const today=new Date().toISOString().slice(0,10);
+ $("tableArea").innerHTML='<div class="panel"><h3>Daily Attendance Register</h3><p class="muted">Choose a class and date, mark every student, then save the register.</p><div class="form-grid"><div><label for="adminAttClass">Class / Grade / Section *</label><select id="adminAttClass"><option value="">Loading classes…</option></select></div><div><label for="adminAttDate">Attendance date *</label><input id="adminAttDate" type="date" value="'+today+'"></div></div><div id="adminAttMarkRows" style="margin-top:16px"><div class="empty">Loading classes and students…</div></div><div class="form-actions"><button id="adminAttSave" type="button">Save Attendance</button></div><p id="adminAttMessage" class="form-message" role="status"></p></div><div class="panel" style="margin-top:18px"><h3>Attendance History & Summary</h3><div class="form-grid"><div><label for="adminAttHistoryDate">Date</label><input id="adminAttHistoryDate" type="date"></div><div><label for="adminAttHistoryStatus">Status</label><select id="adminAttHistoryStatus"><option value="">All statuses</option><option value="present">Present</option><option value="absent">Absent</option><option value="late">Late</option><option value="excused">Excused</option></select></div><div><label for="adminAttHistoryClass">Class</label><select id="adminAttHistoryClass"><option value="">All classes</option></select></div></div></div><div id="adminAttSummary" class="cards"></div><div id="adminAttHistoryRows" class="empty">Loading attendance history…</div>';
  try{
-  const [ar,sr]=await Promise.all([db.from("attendance").select("attendance_date,student_id,status,note").order("attendance_date",{ascending:false}).limit(500),db.from("students").select("id,student_code,full_name,grade,section")]);
-  if(ar.error)throw ar.error;if(sr.error)throw sr.error;
-  const names=new Map((sr.data||[]).map(x=>[x.id,x])),all=ar.data||[];
-  const draw=()=>{const date=$("adminAttDate").value,status=$("adminAttStatus").value,rows=all.filter(x=>(!date||x.attendance_date===date)&&(!status||String(x.status||"").toLowerCase()===status)),count=k=>rows.filter(x=>String(x.status||"").toLowerCase()===k).length;
-   $("adminAttSummary").innerHTML=[["Present",count("present")],["Absent",count("absent")],["Late",count("late")],["Excused",count("excused")],["Total records",rows.length]].map(x=>'<div class="card"><span class="muted">'+x[0]+'</span><strong>'+x[1]+'</strong></div>').join("");
-   $("adminAttRows").innerHTML=rows.length?'<table class="table"><thead><tr><th>Date</th><th>Student ID</th><th>Student</th><th>Grade / Section</th><th>Status</th><th>Note</th></tr></thead><tbody>'+rows.map(x=>{const st=names.get(x.student_id)||{};return '<tr><td>'+esc(x.attendance_date)+'</td><td>'+esc(st.student_code||"—")+'</td><td>'+esc(st.full_name||"Unknown student")+'</td><td>'+esc([st.grade,st.section].filter(Boolean).join(" / ")||"—")+'</td><td>'+esc(x.status)+'</td><td>'+esc(x.note||"—")+'</td></tr>';}).join("")+'</tbody></table>':'<div class="empty">No attendance records match these filters.</div>';
+  const [cr,sr]=await Promise.all([db.from("classes").select("id,name,grade,section").order("grade").order("section"),db.from("students").select("id,student_code,full_name,grade,section,class_id").order("full_name")]);
+  if(cr.error)throw new Error("Classes: "+cr.error.message);if(sr.error)throw new Error("Students: "+sr.error.message);
+  const classes=cr.data||[],students=sr.data||[];
+  const classLabel=x=>[x.grade||x.name||"Class",x.section?"Section "+x.section:""].filter(Boolean).join(" — ");
+  $("adminAttClass").innerHTML='<option value="">Choose class</option>'+classes.map(x=>'<option value="'+esc(x.id)+'">'+esc(classLabel(x))+'</option>').join("");
+  $("adminAttHistoryClass").innerHTML='<option value="">All classes</option>'+classes.map(x=>'<option value="'+esc(x.id)+'">'+esc(classLabel(x))+'</option>').join("");
+  const statusOptions='<option value="">Choose status</option><option value="present">Present</option><option value="absent">Absent</option><option value="late">Late</option><option value="excused">Excused</option>';
+  let marked=[];
+  const renderRegister=async()=>{
+   const cid=$("adminAttClass").value,date=$("adminAttDate").value;
+   const list=students.filter(x=>x.class_id===cid);
+   if(!cid){$("adminAttMarkRows").innerHTML='<div class="empty">Choose a class to see its students.</div>';marked=[];return;}
+   if(!date){$("adminAttMarkRows").innerHTML='<div class="empty">Choose an attendance date.</div>';marked=[];return;}
+   if(!list.length){$("adminAttMarkRows").innerHTML='<div class="empty">No students are linked to this class. Check each student’s class assignment.</div>';marked=[];return;}
+   const old=await db.from("attendance").select("student_id,status,note").eq("attendance_date",date).in("student_id",list.map(x=>x.id));
+   if(old.error)throw old.error;
+   const existing=new Map((old.data||[]).map(x=>[x.student_id,x]));
+   marked=list;
+   $("adminAttMarkRows").innerHTML='<div class="muted" style="margin-bottom:10px">'+list.length+' students — existing records for this date are preloaded.</div><div style="overflow-x:auto"><table class="table"><thead><tr><th>#</th><th>Student ID</th><th>Student Name</th><th>Grade / Section</th><th>Status *</th><th>Note</th></tr></thead><tbody>'+list.map((x,i)=>{const a=existing.get(x.id);return '<tr><td>'+(i+1)+'</td><td>'+esc(x.student_code||"—")+'</td><td>'+esc(x.full_name)+'</td><td>'+esc([x.grade,x.section].filter(Boolean).join(" / ")||"—")+'</td><td><select data-admin-att-status="'+esc(x.id)+'" required>'+statusOptions+'</select></td><td><input data-admin-att-note="'+esc(x.id)+'" maxlength="250" placeholder="Optional" value="'+esc(a?.note||"")+'"></td></tr>';}).join("")+'</tbody></table></div>';
+   list.forEach(x=>{const a=existing.get(x.id),el=document.querySelector('[data-admin-att-status="'+x.id+'"]');if(el)el.value=a?.status||"";});
   };
-  $("adminAttDate").onchange=draw;$("adminAttStatus").onchange=draw;draw();
- }catch(err){$("adminAttRows").innerHTML='<div class="empty">Could not load attendance: '+esc(err.message||"Database error")+'</div>';}
+  $("adminAttClass").onchange=()=>renderRegister().catch(e=>$("adminAttMarkRows").innerHTML='<div class="empty">Could not load class register: '+esc(e.message)+'</div>');
+  $("adminAttDate").onchange=()=>renderRegister().catch(e=>$("adminAttMarkRows").innerHTML='<div class="empty">Could not load class register: '+esc(e.message)+'</div>');
+  $("adminAttSave").onclick=async()=>{
+   const b=$("adminAttSave"),m=$("adminAttMessage");b.disabled=true;b.textContent="Saving…";m.textContent="";
+   try{
+    const date=$("adminAttDate").value;if(!date)throw new Error("Choose the attendance date.");
+    if(!marked.length)throw new Error("Choose a class with registered students.");
+    const rows=marked.map(x=>({student_id:x.id,attendance_date:date,status:document.querySelector('[data-admin-att-status="'+x.id+'"]')?.value||"",note:document.querySelector('[data-admin-att-note="'+x.id+'"]')?.value.trim()||null}));
+    const missing=rows.filter(x=>!x.status);if(missing.length)throw new Error("Please select a status for all students. Remaining: "+missing.length+".");
+    const result=await db.from("attendance").upsert(rows,{onConflict:"student_id,attendance_date"});if(result.error)throw result.error;
+    m.style.color="#067647";m.textContent="Attendance saved successfully for "+rows.length+" students.";
+    await loadHistory();
+   }catch(e){m.style.color="#b42318";m.textContent=(e.code?e.code+" — ":"")+(e.message||"Could not save attendance.");}
+   finally{b.disabled=false;b.textContent="Save Attendance";}
+  };
+  async function loadHistory(){
+   const date=$("adminAttHistoryDate").value,status=$("adminAttHistoryStatus").value,cid=$("adminAttHistoryClass").value;
+   let query=db.from("attendance").select("id,attendance_date,student_id,status,note").order("attendance_date",{ascending:false}).limit(1000);
+   if(date)query=query.eq("attendance_date",date);if(status)query=query.eq("status",status);
+   const result=await query;if(result.error)throw result.error;
+   const byId=new Map(students.map(x=>[x.id,x]));
+   let rows=(result.data||[]).filter(x=>{const st=byId.get(x.student_id);return !cid||(st&&st.class_id===cid);});
+   const count=k=>rows.filter(x=>x.status===k).length;
+   $("adminAttSummary").innerHTML=[["Present",count("present")],["Absent",count("absent")],["Late",count("late")],["Excused",count("excused")],["Total",rows.length]].map(x=>'<div class="card"><span class="muted">'+x[0]+'</span><strong>'+x[1]+'</strong></div>').join("");
+   $("adminAttHistoryRows").innerHTML=rows.length?'<div style="overflow-x:auto"><table class="table"><thead><tr><th>Date</th><th>Student ID</th><th>Student</th><th>Grade / Section</th><th>Status</th><th>Note</th></tr></thead><tbody>'+rows.map(x=>{const st=byId.get(x.student_id)||{};return '<tr><td>'+esc(x.attendance_date)+'</td><td>'+esc(st.student_code||"—")+'</td><td>'+esc(st.full_name||"Unknown")+'</td><td>'+esc([st.grade,st.section].filter(Boolean).join(" / ")||"—")+'</td><td>'+esc(x.status)+'</td><td>'+esc(x.note||"—")+'</td></tr>';}).join("")+'</tbody></table></div>':'<div class="empty">No attendance records match these filters.</div>';
+  }
+  ["adminAttHistoryDate","adminAttHistoryStatus","adminAttHistoryClass"].forEach(id=>$(id).onchange=()=>loadHistory().catch(e=>$("adminAttHistoryRows").innerHTML='<div class="empty">Could not load history: '+esc(e.message)+'</div>'));
+  await loadHistory();
+  if(classes.length){$("adminAttClass").value=classes[0].id;await renderRegister();}
+ }catch(err){$("tableArea").innerHTML='<div class="empty">Attendance tracker could not load: '+esc(err.message||"Database error")+'</div>';}
  return;
 }
 try{const rows=await loadRows(m.table,m.cols);const target=key==="students"&&profile?.role==="admin"?$("studentRows"):$("tableArea");if(!rows.length){target.innerHTML='<div class="empty">No student records found yet. Use Add Student above to register the first student.</div>';return;}target.innerHTML='<table class="table"><thead><tr>'+m.cols.map(c=>'<th>'+esc(c.replaceAll("_"," "))+'</th>').join("")+'</tr></thead><tbody>'+rows.map(r=>'<tr>'+m.cols.map(c=>'<td>'+esc(r[c])+'</td>').join("")+'</tr>').join("")+'</tbody></table>';}catch(e){$("tableArea").innerHTML='<div class="empty">Could not load records. Run the database setup SQL and check your Supabase access policies.<br><small>'+esc(e.message)+'</small></div>';}}
