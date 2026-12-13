@@ -379,7 +379,7 @@ async function renderParentPage(key,selectedStudentId=null){
    db.from("notifications").select("title,body,created_at,read_at").eq("recipient_id",profile.id).order("created_at",{ascending:false}).limit(50)
   ]);
   // Keep core family information visible even if a secondary feature table is not ready.
-  const attendance=att.error?[]:(att.data||[]), results=res.error?[]:(res.data||[]), payments=pay.error?[]:(pay.data||[]), homework=hw.error?[]:(hw.data||[]), submissions=sub.error?[]:(sub.data||[]);
+  const attendance=att.error?[]:(att.data||[]), results=res.error?[]:(res.data||[]), payments=pay.error?[]:(pay.data||[]), paymentLoadError=pay.error||null, homework=hw.error?[]:(hw.data||[]), submissions=sub.error?[]:(sub.data||[]);
   if(ach.error)ach.data=[]; if(cert.error)cert.data=[]; if(assign.error)assign.data=[];
   if(events.error)events.data=[]; if(observations.error)observations.data=[]; if(resources.error)resources.data=[]; if(timetable.error)timetable.data=[]; if(msgs.error)msgs.data=[]; if(notices.error)notices.data=[];
   const present=attendance.filter(x=>String(x.status).toLowerCase()==="present").length, absent=attendance.filter(x=>String(x.status).toLowerCase()==="absent").length, late=attendance.filter(x=>String(x.status).toLowerCase()==="late").length;
@@ -449,7 +449,7 @@ async function renderParentPage(key,selectedStudentId=null){
    const money=n=>Number(n||0).toFixed(2);
    const statusName=s=>({paid:"Paid",pending:"Unpaid",overdue:"Overdue",waived:"Waived"}[s]||s||"—");
    const summary=[["Paid (ETB)",total("paid")],["Unpaid (ETB)",total("pending")],["Overdue (ETB)",total("overdue")],["Waived (ETB)",total("waived")]];
-   set(titleMap[key],descMap[key],'<div class="cards">'+summary.map(([label,value])=>card(label,money(value),"All linked children")).join("")+'</div><h3 style="margin-top:20px">Children payment history</h3>'+table(["Student","Amount","Currency","Status","Paid date","Note / Month"],payments.map(x=>[h(names[x.student_id]),h(money(x.amount)),h(x.currency||"ETB"),h(statusName(x.status)),h(x.paid_at||"—"),h(x.note||"—")])));return;
+   const paymentWarning=paymentLoadError?'<div class="empty" role="alert" style="border-left:4px solid #b42318;margin-bottom:14px"><strong>Payment records could not be loaded.</strong><br>'+h((paymentLoadError.code?paymentLoadError.code+" — ":"")+(paymentLoadError.message||"Database error"))+'<br>Please contact the academy administrator. Your linked children and other records are still available.</div>':"";\n    set(titleMap[key],descMap[key],paymentWarning+'<div class="cards">'+summary.map(([label,value])=>card(label,money(value),"All linked children")).join("")+'</div><h3 style="margin-top:20px">Children payment history</h3>'+table(["Student","Amount","Currency","Status","Paid date","Note / Month"],payments.map(x=>[h(names[x.student_id]),h(money(x.amount)),h(x.currency||"ETB"),h(statusName(x.status)),h(x.paid_at||"—"),h(x.note||"—")])));return;
   }
   if(key==="parent-behavior"){set(titleMap[key],descMap[key],table(["Student","Date","Category","Teacher observation"],(observations.data||[]).map(x=>[h(names[x.student_id]),h(x.observed_at),h(x.category),h(x.note)]))+'<p class="muted">Only observations entered by authorized academy staff appear here.</p>');return;}
   if(key==="parent-timetable"){
