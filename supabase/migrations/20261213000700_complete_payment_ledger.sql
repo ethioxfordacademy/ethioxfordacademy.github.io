@@ -1,5 +1,6 @@
 -- Complete the academy payment ledger while preserving existing payment rows.
 alter table public.payments
+  add column if not exists status text not null default 'pending',
   add column if not exists total_fee numeric(12,2),
   add column if not exists paid_amount numeric(12,2) not null default 0,
   add column if not exists receipt_number text;
