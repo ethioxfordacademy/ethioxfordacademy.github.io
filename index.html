@@ -501,13 +501,13 @@ if(key==="attendance"&&profile?.role==="admin"){
   if(sr.error)throw new Error("Students: "+sr.error.message);
   const students=sr.data||[];
   // Normalize Grade/Section matching so students appear even if class_id is missing or outdated.
-  const norm=v=>String(v??"").trim().toLowerCase().replace(/\s+/g," ");
-  const sameGroup=(a,b)=>{const studentGrades=[norm(a.grade)].filter(Boolean);const classGrades=[norm(b.grade),norm(b.name)].filter(Boolean);return studentGrades.some(g=>classGrades.includes(g))&&norm(a.section)===norm(b.section)&&!!norm(a.section);};
+  const norm=v=>String(v??"").trim().toLowerCase().replace(/\s+/g," ").replace(/^grade\s*/,"").replace(/^section\s*/,"");
+  const sameGroup=(student,cls)=>{const sg=norm(student.grade),cg=norm(cls.grade)||norm(cls.name),ss=norm(student.section),cs=norm(cls.section);return !!sg&&!!cg&&!!ss&&!!cs&&sg===cg&&ss===cs;};
   const fallbackGroups=[];
   students.filter(x=>x.grade&&x.section).forEach(st=>{if(!registeredClasses.some(c=>sameGroup(c,st))&&!fallbackGroups.some(c=>sameGroup(c,st)))fallbackGroups.push({grade:st.grade,section:st.section,_key:"group:"+encodeURIComponent(norm(st.grade))+"|"+encodeURIComponent(norm(st.section))});});
   const classes=[...registeredClasses,...fallbackGroups];
   const classLabel=x=>[x.grade||x.name||"Class",x.section?"Section "+x.section:""].filter(Boolean).join(" — ");
-  const classMatches=(student,choice)=>sameGroup(student,choice)||(!choice._key&&student.class_id===choice.id);
+  const classMatches=(student,choice)=>sameGroup(student,choice)||(!choice._key&&!!student.class_id&&student.class_id===choice.id);
   $("adminAttClass").innerHTML='<option value="">'+(classes.length?"Choose class":"No classes or student Grade/Section found")+'</option>'+classes.map(x=>'<option value="'+esc(x._key||x.id)+'">'+esc(classLabel(x))+'</option>').join("");
   $("adminAttHistoryClass").innerHTML='<option value="">All classes</option>'+classes.map(x=>'<option value="'+esc(x._key||x.id)+'">'+esc(classLabel(x))+'</option>').join("");
   if(!classes.length)throw new Error("No classes found. Add Grade and Section to student records, or register a class in Admin Dashboard → Classes.");
