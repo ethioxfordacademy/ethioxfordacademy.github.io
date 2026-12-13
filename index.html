@@ -187,6 +187,12 @@ for(const r of result)if(r.error)throw r.error;
 set(featureTitles[key],featureDescs[key],'<h3>Messages from teachers / administration</h3>'+table(["Subject","Message","Date"],(result[0].data||[]).map(x=>[escLocal(x.subject),escLocal(x.body),escLocal(x.created_at)]))+'<h3>Notifications</h3>'+table(["Title","Notice","Date"],(result[1].data||[]).map(x=>[escLocal(x.title),escLocal(x.body),escLocal(x.created_at)])));return;
 }
 if(result.error)throw result.error;
+if(key==="student-payments"){
+ const records=result.data||[],sum=s=>records.filter(x=>x.status===s).reduce((n,x)=>n+Number(x.amount||0),0);
+ const cards=[["Paid (ETB)",sum("paid")],["Unpaid (ETB)",sum("pending")],["Overdue (ETB)",sum("overdue")],["Waived (ETB)",sum("waived")]].map(([label,value])=>'<div class="card"><span class="muted">'+label+'</span><strong>'+value.toFixed(2)+'</strong></div>').join("");
+ const label=s=>({paid:"Paid",pending:"Unpaid",overdue:"Overdue",waived:"Waived"}[s]||s||"—");
+ set(featureTitles[key],featureDescs[key],'<div class="cards">'+cards+'</div><h3 style="margin-top:20px">Payment history</h3>'+table(["Amount (ETB)","Status","Payment date","Note / Month"],records.map(x=>[escLocal(Number(x.amount||0).toFixed(2)),escLocal(label(x.status)),escLocal(x.paid_at||"—"),escLocal(x.note||"—")])));return;
+}
 if(key==="student-homework"){
 const hwRows=result.data||[];
 const sr2=await db.from("homework_submissions").select("homework_id,submission_text,submitted_at,score,feedback").eq("student_id",sid);
@@ -439,8 +445,11 @@ async function renderParentPage(key,selectedStudentId=null){
   }
   if(key==="parent-announcements"){set(titleMap[key],descMap[key],table(["Title","Announcement","Date"],(notices.data||[]).map(x=>[h(x.title),h(x.body),h(x.created_at)])));return;}
   if(key==="parent-payments"){
-   const totals={};payments.forEach(x=>{const c=x.currency||"ETB";totals[c]=(totals[c]||0)+Number(x.amount||0);});
-   set(titleMap[key],descMap[key],'<div class="cards">'+Object.entries(totals).map(([c,v])=>card("Recorded "+c,v.toFixed(2),"Total listed payments")).join("")+'</div>'+table(["Student","Amount","Currency","Status","Paid date","Note"],payments.map(x=>[h(names[x.student_id]),h(x.amount),h(x.currency),h(x.status),h(x.paid_at),h(x.note)])));return;
+   const total=status=>payments.filter(x=>x.status===status).reduce((n,x)=>n+Number(x.amount||0),0);
+   const money=n=>Number(n||0).toFixed(2);
+   const statusName=s=>({paid:"Paid",pending:"Unpaid",overdue:"Overdue",waived:"Waived"}[s]||s||"—");
+   const summary=[["Paid (ETB)",total("paid")],["Unpaid (ETB)",total("pending")],["Overdue (ETB)",total("overdue")],["Waived (ETB)",total("waived")]];
+   set(titleMap[key],descMap[key],'<div class="cards">'+summary.map(([label,value])=>card(label,money(value),"All linked children")).join("")+'</div><h3 style="margin-top:20px">Children payment history</h3>'+table(["Student","Amount","Currency","Status","Paid date","Note / Month"],payments.map(x=>[h(names[x.student_id]),h(money(x.amount)),h(x.currency||"ETB"),h(statusName(x.status)),h(x.paid_at||"—"),h(x.note||"—")])));return;
   }
   if(key==="parent-behavior"){set(titleMap[key],descMap[key],table(["Student","Date","Category","Teacher observation"],(observations.data||[]).map(x=>[h(names[x.student_id]),h(x.observed_at),h(x.category),h(x.note)]))+'<p class="muted">Only observations entered by authorized academy staff appear here.</p>');return;}
   if(key==="parent-timetable"){
