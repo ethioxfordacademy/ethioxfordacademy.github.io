@@ -496,19 +496,25 @@ if(key==="attendance"&&profile?.role==="admin"){
   const withTimeout=(promise,label)=>Promise.race([promise,new Promise((_,reject)=>setTimeout(()=>reject(new Error(label+" request timed out. Check internet connection and Supabase.")),15000))]);
   const cr=await withTimeout(db.from("classes").select("id,grade,section").order("grade").order("section"),"Classes");
   if(cr.error)throw new Error("Classes: "+cr.error.message);
-  const classes=cr.data||[];
-  const classLabel=x=>[x.grade||x.name||"Class",x.section?"Section "+x.section:""].filter(Boolean).join(" — ");
-  $("adminAttClass").innerHTML='<option value="">'+(classes.length?"Choose class":"No classes registered")+'</option>'+classes.map(x=>'<option value="'+esc(x.id)+'">'+esc(classLabel(x))+'</option>').join("");
-  $("adminAttHistoryClass").innerHTML='<option value="">All classes</option>'+classes.map(x=>'<option value="'+esc(x.id)+'">'+esc(classLabel(x))+'</option>').join("");
-  if(!classes.length)throw new Error("No classes found. Open Admin Dashboard → Classes and register a Grade and Section.");
+  const registeredClasses=cr.data||[];
   const sr=await withTimeout(db.from("students").select("id,student_code,full_name,grade,section,class_id").order("full_name"),"Students");
   if(sr.error)throw new Error("Students: "+sr.error.message);
   const students=sr.data||[];
+  // Include Grade/Section groups from student records when class_id is not linked.
+  const sameGroup=(a,b)=>String(a.grade||"").trim().toLowerCase()===String(b.grade||"").trim().toLowerCase()&&String(a.section||"").trim().toLowerCase()===String(b.section||"").trim().toLowerCase();
+  const fallbackGroups=[];
+  students.filter(x=>x.grade&&x.section&&!x.class_id).forEach(st=>{if(!registeredClasses.some(c=>sameGroup(c,st))&&!fallbackGroups.some(c=>sameGroup(c,st)))fallbackGroups.push({grade:st.grade,section:st.section,_key:"group:"+encodeURIComponent(String(st.grade).trim())+"|"+encodeURIComponent(String(st.section).trim())});});
+  const classes=[...registeredClasses,...fallbackGroups];
+  const classLabel=x=>[x.grade||x.name||"Class",x.section?"Section "+x.section:""].filter(Boolean).join(" — ");
+  const classMatches=(student,choice)=>choice._key?(!student.class_id&&sameGroup(student,choice)):(student.class_id===choice.id||(!student.class_id&&sameGroup(student,choice)));
+  $("adminAttClass").innerHTML='<option value="">'+(classes.length?"Choose class":"No classes or student Grade/Section found")+'</option>'+classes.map(x=>'<option value="'+esc(x._key||x.id)+'">'+esc(classLabel(x))+'</option>').join("");
+  $("adminAttHistoryClass").innerHTML='<option value="">All classes</option>'+classes.map(x=>'<option value="'+esc(x._key||x.id)+'">'+esc(classLabel(x))+'</option>').join("");
+  if(!classes.length)throw new Error("No classes found. Add Grade and Section to student records, or register a class in Admin Dashboard → Classes.");
   const statusOptions='<option value="">Choose status</option><option value="present">Present</option><option value="absent">Absent</option><option value="late">Late</option><option value="excused">Excused</option>';
   let marked=[];
   const renderRegister=async()=>{
    const cid=$("adminAttClass").value,date=$("adminAttDate").value;
-   const list=students.filter(x=>x.class_id===cid);
+   const selectedClass=classes.find(x=>(x._key||x.id)===cid);\n    const list=selectedClass?students.filter(x=>classMatches(x,selectedClass)):[];
    if(!cid){$("adminAttMarkRows").innerHTML='<div class="empty">Choose a class to see its students.</div>';marked=[];return;}
    if(!date){$("adminAttMarkRows").innerHTML='<div class="empty">Choose an attendance date.</div>';marked=[];return;}
    if(!list.length){$("adminAttMarkRows").innerHTML='<div class="empty">No students are linked to this class. Check each student’s class assignment.</div>';marked=[];return;}
@@ -540,14 +546,14 @@ if(key==="attendance"&&profile?.role==="admin"){
    if(date)query=query.eq("attendance_date",date);if(status)query=query.eq("status",status);
    const result=await query;if(result.error)throw result.error;
    const byId=new Map(students.map(x=>[x.id,x]));
-   let rows=(result.data||[]).filter(x=>{const st=byId.get(x.student_id);return !cid||(st&&st.class_id===cid);});
+   let rows=(result.data||[]).filter(x=>{const st=byId.get(x.student_id);const selectedClass=classes.find(c=>(c._key||c.id)===cid);return !cid||(st&&selectedClass&&classMatches(st,selectedClass));});
    const count=k=>rows.filter(x=>x.status===k).length;
    $("adminAttSummary").innerHTML=[["Present",count("present")],["Absent",count("absent")],["Late",count("late")],["Excused",count("excused")],["Total",rows.length]].map(x=>'<div class="card"><span class="muted">'+x[0]+'</span><strong>'+x[1]+'</strong></div>').join("");
    $("adminAttHistoryRows").innerHTML=rows.length?'<div style="overflow-x:auto"><table class="table"><thead><tr><th>Date</th><th>Student ID</th><th>Student</th><th>Grade / Section</th><th>Status</th></tr></thead><tbody>'+rows.map(x=>{const st=byId.get(x.student_id)||{};return '<tr><td>'+esc(x.attendance_date)+'</td><td>'+esc(st.student_code||"—")+'</td><td>'+esc(st.full_name||"Unknown")+'</td><td>'+esc([st.grade,st.section].filter(Boolean).join(" / ")||"—")+'</td><td>'+esc(x.status)+'</td></tr>';}).join("")+'</tbody></table></div>':'<div class="empty">No attendance records match these filters.</div>';
   }
   ["adminAttHistoryDate","adminAttHistoryStatus","adminAttHistoryClass"].forEach(id=>$(id).onchange=()=>loadHistory().catch(e=>$("adminAttHistoryRows").innerHTML='<div class="empty">Could not load history: '+esc(e.message)+'</div>'));
   await loadHistory();
-  if(classes.length){$("adminAttClass").value=classes[0].id;await renderRegister();}
+  if(classes.length){$("adminAttClass").value=classes[0]._key||classes[0].id;await renderRegister();}
  }catch(err){$("tableArea").innerHTML='<div class="empty">Attendance tracker could not load: '+esc(err.message||"Database error")+'</div>';}
  return;
 }
