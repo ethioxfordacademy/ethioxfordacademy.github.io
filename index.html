@@ -473,7 +473,7 @@ async function renderPage(key){if(profile?.role==="parent"){$("parentLanguageWra
   if(cr.error)throw new Error("Classes: "+cr.error.message);
   if(sr.error)throw new Error("Students: "+sr.error.message);
   const classes=cr.data||[],students=sr.data||[];
-  const norm=v=>String(v??"").trim().toLowerCase().replace(/\\s+/g," ").replace(/^grade\\s*/,"").replace(/^section\\s*/,"");
+  const norm=v=>String(v??"").trim().toLowerCase().replace(/\s+/g," ").replace(/^grade\s*/,"").replace(/^section\s*/,"");
   const belongs=(st,c)=>(!!st.class_id&&st.class_id===c.id)|| (!!st.grade&&!!c.grade&&norm(st.grade)===norm(c.grade)&&(!st.section||!c.section||norm(st.section)===norm(c.section)));
   $("awClass").innerHTML='<option value="">Choose class</option>'+classes.map(c=>'<option value="'+esc(c.id)+'">'+esc([c.grade||c.name||"Class",c.section].filter(Boolean).join(" — "))+'</option>').join("");
   const tableRows=(rows,cols)=>rows.length?'<div style="overflow-x:auto"><table class="table"><thead><tr>'+cols.map(x=>'<th>'+x+'</th>').join("")+'</tr></thead><tbody>'+rows.join("")+'</tbody></table></div>':'<div class="empty">No records found.</div>';
