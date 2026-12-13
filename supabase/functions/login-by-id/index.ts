@@ -12,13 +12,16 @@ Deno.serve(async (req) => {
   try {
     const { login_id, password, account_type } = await req.json();
     if (typeof login_id !== "string" || typeof password !== "string" ||
-        !["student", "parent"].includes(account_type) || login_id.trim().length < 3 || password.length < 8)
+        !["student", "parent", "admin"].includes(account_type) || login_id.trim().length < 3 || password.length < 8)
       return Response.json({ error: "Enter a valid ID and password." }, { status: 400, headers: cors });
     const base = Deno.env.get("SUPABASE_URL")!;
     const service = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
     const anon = Deno.env.get("SUPABASE_ANON_KEY")!;
-    const query = new URLSearchParams({ select: "auth_email", login_id: "eq." + login_id.trim().toUpperCase(), account_type: "eq." + account_type, limit: "1" });
-    const lookup = await fetch(base + "/rest/v1/academy_login_accounts?" + query, {
+    const query = account_type === "admin"
+      ? new URLSearchParams({ select: "auth_email", login_id: "eq." + login_id.trim().toUpperCase(), role: "eq.admin", limit: "1" })
+      : new URLSearchParams({ select: "auth_email", login_id: "eq." + login_id.trim().toUpperCase(), account_type: "eq." + account_type, limit: "1" });
+    const table = account_type === "admin" ? "profiles" : "academy_login_accounts";
+    const lookup = await fetch(base + "/rest/v1/" + table + "?" + query, {
       headers: { apikey: service, Authorization: "Bearer " + service }
     });
     if (!lookup.ok) throw new Error("Account lookup unavailable.");
