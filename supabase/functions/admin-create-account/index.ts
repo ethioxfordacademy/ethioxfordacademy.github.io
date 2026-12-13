@@ -35,6 +35,37 @@ Deno.serve(async (req) => {
     }
 
     const body = await req.json();
+
+    // Allow an administrator to link an already-created parent account to a student.
+    if (body.action === "link_parent_student") {
+      const parentEmail = typeof body.parent_email === "string" ? body.parent_email.trim().toLowerCase() : "";
+      const studentCode = typeof body.student_code === "string" ? body.student_code.trim().toUpperCase() : "";
+      if (!parentEmail || !studentCode) {
+        return Response.json({ error: "Enter the parent's email and the student's ID." }, { status: 400, headers: cors });
+      }
+      const parentLookup = await fetch(base + "/rest/v1/profiles?select=id&role=eq.parent&auth_email=eq." + encodeURIComponent(parentEmail), {
+        headers: { apikey: service, Authorization: "Bearer " + service }
+      });
+      const parentRows = await parentLookup.json();
+      if (!parentLookup.ok || !Array.isArray(parentRows) || !parentRows.length) {
+        return Response.json({ error: "Parent account not found. Check the parent's registered email." }, { status: 404, headers: cors });
+      }
+      const studentLookup = await fetch(base + "/rest/v1/students?select=id&student_code=eq." + encodeURIComponent(studentCode), {
+        headers: { apikey: service, Authorization: "Bearer " + service }
+      });
+      const studentRows = await studentLookup.json();
+      if (!studentLookup.ok || !Array.isArray(studentRows) || !studentRows.length) {
+        return Response.json({ error: "Student ID not found. Check the student's registered ID." }, { status: 404, headers: cors });
+      }
+      const link = await fetch(base + "/rest/v1/parent_students?on_conflict=parent_id,student_id", {
+        method: "POST",
+        headers: { apikey: service, Authorization: "Bearer " + service, "Content-Type": "application/json", Prefer: "resolution=merge-duplicates,return=minimal" },
+        body: JSON.stringify({ parent_id: parentRows[0].id, student_id: studentRows[0].id })
+      });
+      if (!link.ok) throw new Error("Could not link parent and student: " + await link.text());
+      return Response.json({ success: true, message: "Parent successfully linked to student." }, { headers: { ...cors, "Content-Type": "application/json" } });
+    }
+
     const type = body.account_type;
     const loginId = typeof body.login_id === "string" ? body.login_id.trim() : "";
     const fullName = typeof body.full_name === "string" ? body.full_name.trim() : "";
