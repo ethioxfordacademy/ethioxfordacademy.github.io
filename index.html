@@ -801,7 +801,37 @@ $("loginType").addEventListener("change",()=>{const type=$("loginType").value;co
 $("loginType").dispatchEvent(new Event("change"));
 $("password").value="";
 window.addEventListener("pageshow",()=>{ $("password").value=""; });
-$("loginForm").addEventListener("submit",async e=>{e.preventDefault();if(!db){$("notice").textContent="Login service did not load. Refresh and try again.";return;}const b=$("loginBtn");b.disabled=true;b.textContent="Signing in…";$("notice").textContent="";try{let data,error;const accountType=$("loginType").value;if(accountType==="student"){const result=await db.functions.invoke("login-by-id",{body:{login_id:$("studentLoginId").value.trim(),password:$("password").value,account_type:"student"}});if(result.error)throw result.error;if(result.data?.error)throw new Error(result.data.error);const sessionResult=await db.auth.setSession({access_token:result.data.access_token,refresh_token:result.data.refresh_token});if(sessionResult.error)throw sessionResult.error;data={user:sessionResult.data.user};}else{const result=await db.auth.signInWithPassword({email:$("email").value.trim(),password:$("password").value});data=result.data;error=result.error;}if(error)throw error;if(error)throw error;await enter(data.user);}catch(err){$("notice").textContent=err.message||"Unable to sign in.";}finally{b.disabled=false;b.textContent="Sign in";}});
+$("loginForm").addEventListener("submit",async e=>{
+ e.preventDefault();
+ if(!db){$("notice").textContent="Login service did not load. Refresh and try again.";return;}
+ const b=$("loginBtn");b.disabled=true;b.textContent="Signing in…";$("notice").textContent="";
+ try{
+  const accountType=$("loginType").value,password=$("password").value;
+  if(!password)throw new Error("Enter your password.");
+  let user=null;
+  if(accountType==="student"){
+   const studentId=$("studentLoginId").value.trim();
+   if(!studentId)throw new Error("Enter your Student ID.");
+   const result=await db.functions.invoke("login-by-id",{body:{login_id:studentId,password,account_type:"student"}});
+   if(result.error)throw new Error("Student login service: "+(result.error.message||"Request failed"));
+   if(result.data?.error)throw new Error(result.data.error);
+   if(!result.data?.access_token||!result.data?.refresh_token)throw new Error("Student login did not return a valid session. Contact the administrator.");
+   const sessionResult=await db.auth.setSession({access_token:result.data.access_token,refresh_token:result.data.refresh_token});
+   if(sessionResult.error)throw new Error("Could not create student session: "+sessionResult.error.message);
+   user=sessionResult.data?.user;
+  }else{
+   const email=$("email").value.trim();
+   if(!email)throw new Error("Enter your email address.");
+   const result=await db.auth.signInWithPassword({email,password});
+   if(result.error)throw new Error("Email/password login failed: "+result.error.message);
+   user=result.data?.user;
+  }
+  if(!user?.id)throw new Error("Login succeeded but no user session was returned. Please try again.");
+  await enter(user);
+ }catch(err){
+  $("notice").textContent=err?.message||"Unable to sign in. Please check your details and try again.";
+ }finally{b.disabled=false;b.textContent="Sign in";}
+});
 $("parentLanguage").addEventListener("change",e=>{localStorage.setItem("parent_language",e.target.value);if(profile?.role==="parent")renderPage("dashboard");});
 $("logoutBtn").onclick=async()=>{await db.auth.signOut();profile=null;showLogin();};
 (async()=>{if(!db){$("notice").textContent="Login service could not load. Check your internet connection.";return;}await db.auth.signOut();profile=null;showLogin();})();
