@@ -475,7 +475,7 @@ async function renderPage(key){if(profile?.role==="parent"){$("parentLanguageWra
   if(sr.error)throw new Error("Students: "+sr.error.message);
   let classes=cr.data||[];
   const students=sr.data||[];
-  const norm=v=>String(v??"").trim().toLowerCase().replace(/\\s+/g," ").replace(/^grade\\s*/,"").replace(/^section\\s*/,"");
+  const norm=v=>String(v??"").trim().toLowerCase().replace(/\s+/g," ").replace(/^grade\s*/,"").replace(/^section\s*/,"");
   // Build visible class/section choices from registered classes and students' own Grade + Section.
   const seen=new Set(classes.map(c=>norm(c.grade)+"|"+norm(c.section)));
   const missingPairs=[...new Map(students.filter(st=>String(st.grade||"").trim()&&String(st.section||"").trim()).map(st=>[norm(st.grade)+"|"+norm(st.section),{grade:String(st.grade).trim(),section:String(st.section).trim()}])).values()].filter(p=>!seen.has(norm(p.grade)+"|"+norm(p.section)));
