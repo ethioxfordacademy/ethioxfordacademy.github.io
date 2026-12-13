@@ -121,7 +121,7 @@ Deno.serve(async (req) => {
       const studentRes = await fetch(base + "/rest/v1/students", {
         method: "POST",
         headers: { apikey: service, Authorization: "Bearer " + service, "Content-Type": "application/json", Prefer: "return=minimal" },
-        body: JSON.stringify({ student_code: normalizedId, full_name: fullName, grade: body.grade || null, section: body.section || null, status: "active", profile_id: userId })
+        body: JSON.stringify({ student_code: normalizedId, full_name: fullName, grade: body.grade || null, section: body.section || null, class_id: body.class_id || null, status: "active", profile_id: userId })
       });
       if (!studentRes.ok) {
         await fetch(base + "/rest/v1/profiles?id=eq." + userId, { method: "DELETE", headers: { apikey: service, Authorization: "Bearer " + service } });
