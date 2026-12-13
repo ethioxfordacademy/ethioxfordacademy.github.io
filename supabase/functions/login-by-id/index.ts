@@ -1,4 +1,6 @@
 // Exchange a Parent/Student ID and password for a Supabase Auth session.
+// IMPORTANT: School-fee status must never block student or parent authentication.
+// Payment reminders and balances belong in the dashboards, not in this login function.
 const cors = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
