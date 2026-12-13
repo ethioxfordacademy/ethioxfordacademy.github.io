@@ -477,21 +477,18 @@ async function renderPage(key){if(profile?.role==="parent"){$("parentLanguageWra
   const resultRes=await db.from("exam_results").select("id,exam_id,student_id,marks,remark,is_published").limit(1000);
   if(resultRes.error)throw new Error("Exam results: "+resultRes.error.message);
   const results=resultRes.data||[];
-  const studentIds=[...new Set(results.map(x=>x.student_id).filter(Boolean))];
-  let students=[];
-  if(studentIds.length){
-   const st=await db.from("students").select("id,full_name,student_code").in("id",studentIds);
-   if(st.error)throw new Error("Student names: "+st.error.message);
-   students=st.data||[];
-  }
+  const studentsRes=await db.from("students").select("id,full_name,student_code,grade,section,status").order("full_name").limit(2000);
+  if(studentsRes.error)throw new Error("Registered students: "+studentsRes.error.message);
+  const students=studentsRes.data||[];
   const studentMap=new Map(students.map(x=>[x.id,x]));
   box.innerHTML=exams.map(exam=>{
    const list=results.filter(x=>x.exam_id===exam.id);
+   const resultMap=new Map(list.map(x=>[x.student_id,x]));
    const publishedCount=list.filter(x=>x.is_published===true).length;
-   const rows=list.length?list.map(x=>{
-    const st=studentMap.get(x.student_id)||{};
-    return '<tr><td>'+esc(st.full_name||"Unknown student")+'</td><td>'+esc(st.student_code||"—")+'</td><td>'+esc(x.marks??"—")+'</td><td>'+esc(exam.total_marks??"—")+'</td><td>'+esc(x.remark||"—")+'</td><td><span class="tag">'+(x.is_published?"Published":"Pending")+'</span></td></tr>';
-   }).join(""):'<tr><td colspan="6" class="empty">No student marks have been entered for this exam yet.</td></tr>';
+   const rows=students.length?students.map(st=>{
+    const mark=resultMap.get(st.id);
+    return '<tr><td>'+esc(st.full_name||"—")+'</td><td>'+esc(st.student_code||"—")+'</td><td>'+esc(mark?.marks??"Not entered")+'</td><td>'+esc(exam.total_marks??"—")+'</td><td>'+esc(mark?.remark||"—")+'</td><td><span class="tag">'+(mark?(mark.is_published?"Published":"Pending"):"Awaiting marks")+'</span></td></tr>';
+   }).join(""):'<tr><td colspan="6" class="empty">No registered students are visible to this admin account.</td></tr>';
    return '<div class="panel" style="margin:14px 0"><h3>'+esc(exam.title||"Exam")+' — '+esc(exam.subject||"")+'</h3><p class="muted">Date: '+esc(exam.exam_date||"—")+' | Total marks: '+esc(exam.total_marks??"—")+' | Marks entered: '+list.length+' | Published: '+publishedCount+'</p><div style="overflow-x:auto"><table class="table"><thead><tr><th>Student</th><th>Student ID</th><th>Marks</th><th>Total</th><th>Teacher remark</th><th>Status</th></tr></thead><tbody>'+rows+'</tbody></table></div><div class="form-actions"><button type="button" data-release-exam="'+esc(exam.id)+'" '+(!list.length||publishedCount===list.length?"disabled":"")+'>'+(list.length&&publishedCount===list.length?"Already Published":"Publish Results to Students & Parents")+'</button><button type="button" class="secondary" data-hide-exam="'+esc(exam.id)+'" '+(!publishedCount?"disabled":"") +'>Hide Results</button></div></div>';
   }).join("");
   box.querySelectorAll("[data-release-exam]").forEach(btn=>btn.onclick=async()=>{
