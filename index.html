@@ -359,14 +359,15 @@ async function renderParentPage(key){
   const ids=[...new Set((lr.data||[]).map(x=>x.student_id))];
   if(!ids.length){set("Parent Dashboard","Your family learning and school progress portal",'<div class="empty"><h3>No child linked yet</h3><p>Your parent account has been created, but no student is connected. Please ask the academy administrator to link your Parent account using the Student ID.</p></div>');return;}
   const [st,att,res,pay,ach,cert]=await Promise.all([
-   db.from("students").select("id,student_code,full_name,grade,section,status,class_id,academic_year,profile_picture_url,parent_name,parent_phone").in("id",ids).order("full_name"),
+   db.from("students").select("id,student_code,full_name,grade,section,status,class_id").in("id",ids).order("full_name"),
    db.from("attendance").select("student_id,attendance_date,status").in("student_id",ids).order("attendance_date",{ascending:false}).limit(150),
    db.from("exam_results").select("student_id,marks,remark,exams(title,subject,exam_date,total_marks)").in("student_id",ids).limit(150),
    db.from("payments").select("student_id,amount,currency,status,paid_at,note,created_at").in("student_id",ids).order("created_at",{ascending:false}).limit(100),
    db.from("student_achievements").select("student_id,title,description,achieved_on").in("student_id",ids).order("achieved_on",{ascending:false}),
    db.from("certificates").select("student_id,title,issued_on,file_url").in("student_id",ids).order("issued_on",{ascending:false})
   ]);
-  for(const q of [st,att,res,pay,ach,cert])if(q.error)throw q.error;
+  if(st.error)throw new Error("Linked student records could not be read: "+st.error.message);
+  // A failure in an optional parent-dashboard module must not hide the child's name.
   const kids=st.data||[], names=Object.fromEntries(kids.map(x=>[x.id,x.full_name])), classIds=[...new Set(kids.map(x=>x.class_id).filter(Boolean))];
   const [hw,sub,assign,events,observations,resources,timetable,msgs,notices]=await Promise.all([
    classIds.length?db.from("homework").select("id,title,subject,description,due_date,class_id,is_published").in("class_id",classIds).order("due_date",{ascending:true}).limit(100):Promise.resolve({data:[],error:null}),
@@ -379,8 +380,10 @@ async function renderParentPage(key){
    db.from("messages").select("subject,body,created_at,read_at").eq("recipient_id",profile.id).order("created_at",{ascending:false}).limit(50),
    db.from("notifications").select("title,body,created_at,read_at").eq("recipient_id",profile.id).order("created_at",{ascending:false}).limit(50)
   ]);
-  for(const q of [hw,sub,assign,events,observations,resources,timetable,msgs,notices])if(q.error)throw q.error;
-  const attendance=att.data||[], results=res.data||[], payments=pay.data||[], homework=hw.data||[], submissions=sub.data||[];
+  // Keep core family information visible even if a secondary feature table is not ready.
+  const attendance=att.error?[]:(att.data||[]), results=res.error?[]:(res.data||[]), payments=pay.error?[]:(pay.data||[]), homework=hw.error?[]:(hw.data||[]), submissions=sub.error?[]:(sub.data||[]);
+  if(ach.error)ach.data=[]; if(cert.error)cert.data=[]; if(assign.error)assign.data=[];
+  if(events.error)events.data=[]; if(observations.error)observations.data=[]; if(resources.error)resources.data=[]; if(timetable.error)timetable.data=[]; if(msgs.error)msgs.data=[]; if(notices.error)notices.data=[];
   const present=attendance.filter(x=>String(x.status).toLowerCase()==="present").length, absent=attendance.filter(x=>String(x.status).toLowerCase()==="absent").length, late=attendance.filter(x=>String(x.status).toLowerCase()==="late").length;
   const pct=attendance.length?Math.round(present/attendance.length*100):0;
   const scored=results.map(x=>{const total=Number(x.exams?.total_marks),mark=Number(x.marks);return total>0&&Number.isFinite(mark)?mark/total*100:null;}).filter(x=>x!==null);
