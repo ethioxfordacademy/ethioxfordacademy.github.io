@@ -189,8 +189,8 @@ set(featureTitles[key],featureDescs[key],'<h3>Messages from teachers / administr
 if(result.error)throw result.error;
 if(key==="student-payments"){
  const records=result.data||[],sum=s=>records.filter(x=>x.status===s).reduce((n,x)=>n+Number(x.amount||0),0);
- const cards=[["Paid (ETB)",sum("paid")],["Unpaid (ETB)",sum("pending")],["Overdue (ETB)",sum("overdue")],["Waived (ETB)",sum("waived")]].map(([label,value])=>'<div class="card"><span class="muted">'+label+'</span><strong>'+value.toFixed(2)+'</strong></div>').join("");
- const label=s=>({paid:"Paid",pending:"Unpaid",overdue:"Overdue",waived:"Waived"}[s]||s||"—");
+ const cards=[["Paid (ETB)",sum("paid")+sum("partial")],["Remaining (ETB)",records.reduce((n,x)=>n+Math.max(0,Number(x.total_fee??x.amount??0)-Number(x.paid_amount??(x.status==="paid"?x.amount:0))),0)],["Overdue (ETB)",sum("overdue")],["Waived (ETB)",sum("waived")]].map(([label,value])=>'<div class="card"><span class="muted">'+label+'</span><strong>'+value.toFixed(2)+'</strong></div>').join("");
+ const label=s=>({paid:"Paid",partial:"Partial",pending:"Unpaid",overdue:"Overdue",waived:"Waived"}[s]||s||"—");
  set(featureTitles[key],featureDescs[key],'<div class="cards">'+cards+'</div><h3 style="margin-top:20px">Payment history</h3>'+table(["Total fee (ETB)","Paid (ETB)","Balance (ETB)","Status","Receipt","Payment date","Note / Month"],records.map(x=>[escLocal(Number(x.total_fee??x.amount??0).toFixed(2)),escLocal(Number(x.paid_amount??(x.status==="paid"?x.amount:0)).toFixed(2)),escLocal(Math.max(0,Number(x.total_fee??x.amount??0)-Number(x.paid_amount??(x.status==="paid"?x.amount:0))).toFixed(2)),escLocal(label(x.status)),escLocal(x.receipt_number||"—"),escLocal(x.paid_at||"—"),escLocal(x.note||"—")])));return;
 }
 if(key==="student-homework"){
@@ -447,7 +447,7 @@ async function renderParentPage(key,selectedStudentId=null){
   if(key==="parent-payments"){
    const total=status=>payments.filter(x=>x.status===status).reduce((n,x)=>n+Number(x.amount||0),0);
    const money=n=>Number(n||0).toFixed(2);
-   const statusName=s=>({paid:"Paid",pending:"Unpaid",overdue:"Overdue",waived:"Waived"}[s]||s||"—");
+   const statusName=s=>({paid:"Paid",partial:"Partial",pending:"Unpaid",overdue:"Overdue",waived:"Waived"}[s]||s||"—");
    const summary=[["Paid (ETB)",total("paid")],["Unpaid (ETB)",total("pending")],["Overdue (ETB)",total("overdue")],["Waived (ETB)",total("waived")]];
    set(titleMap[key],descMap[key],'<div class="cards">'+summary.map(([label,value])=>card(label,money(value),"All linked children")).join("")+'</div><h3 style="margin-top:20px">Children payment history</h3>'+table(["Student","Total fee","Paid","Balance","Status","Receipt","Paid date","Note / Month"],payments.map(x=>[h(names[x.student_id]),h(money(x.total_fee??x.amount)),h(money(x.paid_amount??(x.status==="paid"?x.amount:0))),h(money(Math.max(0,Number(x.total_fee??x.amount??0)-Number(x.paid_amount??(x.status==="paid"?x.amount:0))))),h(statusName(x.status)),h(x.receipt_number||"—"),h(x.paid_at||"—"),h(x.note||"—")])));return;
   }
@@ -568,10 +568,10 @@ if(key==="payments"&&profile?.role==="admin"){
    }catch(err){msg.style.color="#b42318";msg.textContent="Could not save: "+(err.message||"Database error");saveBtn.disabled=false;}
   };
   const renderPaymentRows=()=>{
-   const paid=records.filter(x=>x.status==="paid").reduce((n,x)=>n+Number(x.amount||0),0);
-   const unpaid=records.filter(x=>x.status==="pending").reduce((n,x)=>n+Number(x.amount||0),0);
-   const overdue=records.filter(x=>x.status==="overdue").reduce((n,x)=>n+Number(x.amount||0),0);
-   const waived=records.filter(x=>x.status==="waived").reduce((n,x)=>n+Number(x.amount||0),0);
+   const paid=records.reduce((n,x)=>n+Number(x.paid_amount??(x.status==="paid"?x.amount:0)),0);
+   const unpaid=records.reduce((n,x)=>n+Math.max(0,Number(x.total_fee??x.amount??0)-Number(x.paid_amount??(x.status==="paid"?x.amount:0))),0);
+   const overdue=records.filter(x=>x.status==="overdue").reduce((n,x)=>n+Math.max(0,Number(x.total_fee??x.amount??0)-Number(x.paid_amount??0)),0);
+   const waived=records.filter(x=>x.status==="waived").reduce((n,x)=>n+Number(x.total_fee??x.amount??0),0);
    $("adminPaymentSummary").innerHTML=[["Records",records.length],["Paid (ETB)",paid.toFixed(2)],["Unpaid (ETB)",unpaid.toFixed(2)],["Overdue (ETB)",overdue.toFixed(2)],["Waived (ETB)",waived.toFixed(2)]].map(x=>'<div class="card"><span class="muted">'+esc(x[0])+'</span><strong>'+esc(x[1])+'</strong></div>').join("");
    const q=$("paymentSearch").value.trim().toLowerCase();
    const filtered=records.filter(x=>{const s=byId.get(x.student_id)||{};return [s.full_name,s.student_code,s.grade,s.section,x.note,x.status].join(" ").toLowerCase().includes(q);});
