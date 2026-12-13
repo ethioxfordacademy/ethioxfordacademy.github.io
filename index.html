@@ -378,6 +378,8 @@ async function renderParentPage(key,selectedStudentId=null){
    db.from("messages").select("subject,body,created_at,read_at").eq("recipient_id",profile.id).order("created_at",{ascending:false}).limit(50),
    db.from("notifications").select("title,body,created_at,read_at").eq("recipient_id",profile.id).order("created_at",{ascending:false}).limit(50)
   ]);
+  // Show payment access errors clearly instead of silently presenting an empty ledger.
+  if(key==="parent-payments"&&pay.error){set("School Payments","Payment records could not be loaded",'<div class="empty" style="color:#b42318">Payment error: '+h(pay.error.message||"Database error")+'</div>');return;}
   // Keep core family information visible even if a secondary feature table is not ready.
   const attendance=att.error?[]:(att.data||[]), results=res.error?[]:(res.data||[]), payments=pay.error?[]:(pay.data||[]), homework=hw.error?[]:(hw.data||[]), submissions=sub.error?[]:(sub.data||[]);
   if(ach.error)ach.data=[]; if(cert.error)cert.data=[]; if(assign.error)assign.data=[];
