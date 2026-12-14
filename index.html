@@ -542,13 +542,37 @@ async function renderPage(key){if(profile?.role==="parent"){$("parentLanguageWra
      const subjectCards=[...st.subjects.entries()].sort((a,b)=>a[0].localeCompare(b[0])).map(([subject,items])=>{
       const assessmentRows=items.sort((a,b)=>String(a.exam.exam_date||"").localeCompare(String(b.exam.exam_date||""))).map(item=>{
        const ex=item.exam,x=item.result;
-       return '<tr><td>'+esc(ex.title||"Assessment")+'</td><td>'+esc(ex.exam_date||"—")+'</td><td><strong>'+esc(x.marks)+' / '+esc(ex.total_marks)+'</strong></td><td>'+esc(x.remark||"—")+'</td><td>'+esc(x.is_published?"Published":"Pending")+'</td></tr>';
+       return '<tr><td>'+esc(ex.title||"Assessment")+'</td><td>'+esc(ex.exam_date||"—")+'</td><td><strong>'+esc(x.marks)+' / '+esc(ex.total_marks)+'</strong></td><td>'+esc(x.remark||"—")+'</td><td>'+esc(x.is_published?"Published":"Pending")+'</td><td><button type="button" class="secondary" data-edit-assessment-result="'+esc(ex.id)+'" data-edit-result-id="'+esc(x.id)+'" style="padding:7px 10px">Edit</button></td></tr>';
       }).join("");
-      return '<details class="panel" style="margin:10px 0;padding:12px"><summary style="cursor:pointer;font-weight:700;color:#17345f">'+esc(subject)+' <span class="muted">('+items.length+' assessments)</span></summary><div style="overflow-x:auto;margin-top:12px"><table class="table"><thead><tr><th>Assessment type / Name</th><th>Date</th><th>Score (obtained / total)</th><th>Remark</th><th>Status</th></tr></thead><tbody>'+assessmentRows+'</tbody></table></div></details>';
+      return '<details class="panel" style="margin:10px 0;padding:12px"><summary style="cursor:pointer;font-weight:700;color:#17345f">'+esc(subject)+' <span class="muted">('+items.length+' assessments)</span></summary><div style="overflow-x:auto;margin-top:12px"><table class="table"><thead><tr><th>Assessment type / Name</th><th>Date</th><th>Score (obtained / total)</th><th>Remark</th><th>Status</th><th>Edit</th></tr></thead><tbody>'+assessmentRows+'</tbody></table></div></details>';
      }).join("");
      return '<details class="panel" style="margin:12px 0;padding:16px"><summary style="cursor:pointer;font-size:18px;font-weight:800;color:#102c54">'+esc(st.name)+(st.code?' — '+esc(st.code):'')+' <span class="muted" style="font-size:14px">('+st.subjects.size+' subjects)</span></summary><div style="padding:12px 0 0 12px">'+subjectCards+'</div></details>';
     }).join("");
     $("adminWorkRows").innerHTML=studentCards||'<div class="empty">No student results have been entered yet. Enter marks for a student above; that student will appear here with results grouped by subject.</div>';
+    $("adminWorkRows").insertAdjacentHTML("afterbegin",'<div class="panel" style="border:2px solid #2457a7;margin-bottom:16px"><h3>✏️ One place to edit Assessment, Subject & Student Result</h3><p class="muted">Open a student, choose the subject and assessment, then press Edit. You can update the assessment name/type, subject, date, total marks, student score and remark here.</p><div id="assessmentEditFormHost" class="empty">Select Edit beside a student result below.</div></div>');
+    $("adminWorkRows").querySelectorAll("[data-edit-assessment-result]").forEach(btn=>btn.onclick=()=>{
+      const exam=exams.find(x=>x.id===btn.dataset.editAssessmentResult);
+      const result=resultRows.find(x=>x.id===btn.dataset.editResultId);
+      const host=$("assessmentEditFormHost");
+      if(!exam||!result){host.innerHTML='<div class="empty">Could not find this assessment/result. Reload the page.</div>';return;}
+      host.innerHTML='<form id="assessmentEditForm"><div class="form-grid"><div><label>Assessment type & name *</label><input id="editAssessmentTitle" maxlength="150" required value="'+esc(exam.title||"")+'"></div><div><label>Subject *</label><input id="editAssessmentSubject" maxlength="100" required value="'+esc(exam.subject||"")+'"></div><div><label>Assessment date</label><input id="editAssessmentDate" type="date" value="'+esc(exam.exam_date||"")+'"></div><div><label>Total marks *</label><input id="editAssessmentTotal" type="number" min="1" step="0.5" required value="'+esc(exam.total_marks)+'"></div><div><label>Student score *</label><input id="editStudentMarks" type="number" min="0" step="0.5" required value="'+esc(result.marks)+'"></div><div><label>Teacher remark</label><input id="editStudentRemark" maxlength="500" value="'+esc(result.remark||"")+'"></div></div><div class="form-actions"><button id="saveAssessmentEdit" type="submit">Save all changes</button></div><p id="assessmentEditMessage" class="form-message" role="status"></p></form>';
+      $("assessmentEditForm").onsubmit=async e=>{
+        e.preventDefault();
+        const save=$("saveAssessmentEdit"),message=$("assessmentEditMessage");
+        const total=Number($("editAssessmentTotal").value),marks=Number($("editStudentMarks").value);
+        if(!Number.isFinite(total)||total<=0||!Number.isFinite(marks)||marks<0||marks>total){message.style.color="#b42318";message.textContent="Student score must be between 0 and the total marks.";return;}
+        save.disabled=true;message.textContent="Saving changes…";
+        try{
+          const examUpdate=await db.from("exams").update({title:$("editAssessmentTitle").value.trim(),subject:$("editAssessmentSubject").value.trim(),exam_date:$("editAssessmentDate").value||null,total_marks:total}).eq("id",exam.id);
+          if(examUpdate.error)throw examUpdate.error;
+          const resultUpdate=await db.from("exam_results").update({marks,remark:$("editStudentRemark").value.trim()||null}).eq("id",result.id).eq("exam_id",exam.id);
+          if(resultUpdate.error)throw resultUpdate.error;
+          message.style.color="#067647";message.textContent="Assessment and this student's result updated successfully.";
+          await renderPage("exams");
+        }catch(err){message.style.color="#b42318";message.textContent=err.message||"Could not save changes.";save.disabled=false;}
+      };
+      host.scrollIntoView({behavior:"smooth",block:"center"});
+    });
    }else{
     $("adminWorkRows").innerHTML=tableRows(rows.map(x=>'<tr><td>'+esc(x.title)+'</td><td>'+esc(x.subject)+'</td><td>'+esc(classes.find(c=>c.id===x.class_id)?.grade||"—")+'</td><td>'+esc(classes.find(c=>c.id===x.class_id)?.section||"—")+'</td><td>'+esc(x.due_date||"—")+'</td><td>'+esc(x.is_published?"Published":"Draft")+'</td></tr>'),["Title","Subject","Grade","Section","Due date","Status"]);
    }
