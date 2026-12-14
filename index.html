@@ -510,13 +510,31 @@ async function renderPage(key){if(profile?.role==="parent"){$("parentLanguageWra
     if(rr.error)throw new Error("Could not load student marks: "+rr.error.message);
     const resultRows=rr.data||[];
     const studentById=new Map(students.map(s=>[s.id,s]));
-    const display=[];
-    rows.forEach(ex=>{
-     const matching=resultRows.filter(x=>x.exam_id===ex.id);
-     if(!matching.length)display.push('<tr><td>'+esc(ex.title)+'</td><td>'+esc(ex.subject)+'</td><td>— No student marks entered yet</td><td>— / '+esc(ex.total_marks)+'</td><td>'+esc(ex.exam_date||"—")+'</td><td>Awaiting marks</td></tr>');
-     matching.forEach(x=>{const st=studentById.get(x.student_id);display.push('<tr><td>'+esc(ex.title)+'</td><td>'+esc(ex.subject)+'</td><td><strong>'+esc(st?.full_name||"Student not found")+'</strong>'+(st?.student_code?' ('+esc(st.student_code)+')':'')+'</td><td><strong>'+esc(x.marks)+' / '+esc(ex.total_marks)+'</strong></td><td>'+esc(ex.exam_date||"—")+'</td><td>'+esc(x.is_published?"Published":"Pending")+'</td></tr>');});
+    const examById=new Map(rows.map(ex=>[ex.id,ex]));
+    const grouped=new Map();
+    resultRows.forEach(result=>{
+     const ex=examById.get(result.exam_id);
+     if(!ex)return;
+     const st=studentById.get(result.student_id);
+     const studentName=st?.full_name||"Student not found";
+     const studentKey=result.student_id||studentName;
+     if(!grouped.has(studentKey))grouped.set(studentKey,{name:studentName,code:st?.student_code||"",subjects:new Map()});
+     const studentGroup=grouped.get(studentKey);
+     const subjectName=ex.subject||"Other";
+     if(!studentGroup.subjects.has(subjectName))studentGroup.subjects.set(subjectName,[]);
+     studentGroup.subjects.get(subjectName).push({exam:ex,result});
     });
-    $("adminWorkRows").innerHTML=tableRows(display,["Assessment / Exam","Subject","Student name","Marks obtained / Total marks","Date","Status"]);
+    const studentCards=[...grouped.entries()].sort((a,b)=>a[1].name.localeCompare(b[1].name)).map(([studentId,st])=>{
+     const subjectCards=[...st.subjects.entries()].sort((a,b)=>a[0].localeCompare(b[0])).map(([subject,items])=>{
+      const assessmentRows=items.sort((a,b)=>String(a.exam.exam_date||"").localeCompare(String(b.exam.exam_date||""))).map(item=>{
+       const ex=item.exam,x=item.result;
+       return '<tr><td>'+esc(ex.title||"Assessment")+'</td><td>'+esc(ex.exam_date||"—")+'</td><td><strong>'+esc(x.marks)+' / '+esc(ex.total_marks)+'</strong></td><td>'+esc(x.remark||"—")+'</td><td>'+esc(x.is_published?"Published":"Pending")+'</td></tr>';
+      }).join("");
+      return '<details class="panel" style="margin:10px 0;padding:12px"><summary style="cursor:pointer;font-weight:700;color:#17345f">'+esc(subject)+' <span class="muted">('+items.length+' assessments)</span></summary><div style="overflow-x:auto;margin-top:12px"><table class="table"><thead><tr><th>Assessment type / Name</th><th>Date</th><th>Score (obtained / total)</th><th>Remark</th><th>Status</th></tr></thead><tbody>'+assessmentRows+'</tbody></table></div></details>';
+     }).join("");
+     return '<details class="panel" style="margin:12px 0;padding:16px"><summary style="cursor:pointer;font-size:18px;font-weight:800;color:#102c54">'+esc(st.name)+(st.code?' — '+esc(st.code):'')+' <span class="muted" style="font-size:14px">('+st.subjects.size+' subjects)</span></summary><div style="padding:12px 0 0 12px">'+subjectCards+'</div></details>';
+    }).join("");
+    $("adminWorkRows").innerHTML=studentCards||'<div class="empty">No student results have been entered yet. Enter marks for a student above; that student will appear here with results grouped by subject.</div>';
    }else{
     $("adminWorkRows").innerHTML=tableRows(rows.map(x=>'<tr><td>'+esc(x.title)+'</td><td>'+esc(x.subject)+'</td><td>'+esc(classes.find(c=>c.id===x.class_id)?.grade||"—")+'</td><td>'+esc(classes.find(c=>c.id===x.class_id)?.section||"—")+'</td><td>'+esc(x.due_date||"—")+'</td><td>'+esc(x.is_published?"Published":"Draft")+'</td></tr>'),["Title","Subject","Grade","Section","Due date","Status"]);
    }
