@@ -500,7 +500,28 @@ async function renderPage(key){if(profile?.role==="parent"){$("parentLanguageWra
   const belongs=(st,c)=>st.class_id?st.class_id===c.id:(!!st.grade&&!!c.grade&&!!st.section&&!!c.section&&norm(st.grade)===norm(c.grade)&&norm(st.section)===norm(c.section));
   $("awClass").innerHTML='<option value="">'+(classes.length?"Choose class / section":"No class or student Grade/Section records found")+'</option>'+classes.map(c=>'<option value="'+esc(c.id)+'">'+esc([c.grade||"Class",c.section?"Section "+c.section:""].filter(Boolean).join(" — "))+'</option>').join("");
   const tableRows=(rows,cols)=>rows.length?'<div style="overflow-x:auto"><table class="table"><thead><tr>'+cols.map(x=>'<th>'+x+'</th>').join("")+'</tr></thead><tbody>'+rows.join("")+'</tbody></table></div>':'<div class="empty">No records found.</div>';
-  const loadExisting=async()=>{const q=isExam?await db.from("exams").select("id,title,subject,exam_date,total_marks,class_id,is_published").order("exam_date",{ascending:false}).limit(300):await db.from("homework").select("id,title,subject,due_date,class_id,is_published").order("created_at",{ascending:false}).limit(300);if(q.error)throw q.error;const rows=q.data||[];$("adminWorkRows").innerHTML=tableRows(rows.map(x=>'<tr><td>'+esc(x.title)+'</td><td>'+esc(x.subject)+'</td><td>'+esc(classes.find(c=>c.id===x.class_id)?.grade||"—")+'</td><td>'+esc(classes.find(c=>c.id===x.class_id)?.section||"—")+'</td><td>'+esc(isExam?x.exam_date:x.due_date)+'</td><td>'+esc(isExam?x.total_marks:(x.is_published?"Published":"Draft"))+'</td></tr>'),["Title","Subject","Grade","Section",isExam?"Exam date":"Due date",isExam?"Total marks":"Status"]);return rows;};
+  const loadExisting=async()=>{
+   const q=isExam?await db.from("exams").select("id,title,subject,exam_date,total_marks,class_id,is_published").order("exam_date",{ascending:false}).limit(300):await db.from("homework").select("id,title,subject,due_date,class_id,is_published").order("created_at",{ascending:false}).limit(300);
+   if(q.error)throw q.error;
+   const rows=q.data||[];
+   if(isExam){
+    const ids=rows.map(x=>x.id);
+    const rr=ids.length?await db.from("exam_results").select("id,exam_id,student_id,marks,remark,is_published").in("exam_id",ids).limit(2000):{data:[],error:null};
+    if(rr.error)throw new Error("Could not load student marks: "+rr.error.message);
+    const resultRows=rr.data||[];
+    const studentById=new Map(students.map(s=>[s.id,s]));
+    const display=[];
+    rows.forEach(ex=>{
+     const matching=resultRows.filter(x=>x.exam_id===ex.id);
+     if(!matching.length)display.push('<tr><td>'+esc(ex.title)+'</td><td>'+esc(ex.subject)+'</td><td>— No student marks entered yet</td><td>— / '+esc(ex.total_marks)+'</td><td>'+esc(ex.exam_date||"—")+'</td><td>Awaiting marks</td></tr>');
+     matching.forEach(x=>{const st=studentById.get(x.student_id);display.push('<tr><td>'+esc(ex.title)+'</td><td>'+esc(ex.subject)+'</td><td><strong>'+esc(st?.full_name||"Student not found")+'</strong>'+(st?.student_code?' ('+esc(st.student_code)+')':'')+'</td><td><strong>'+esc(x.marks)+' / '+esc(ex.total_marks)+'</strong></td><td>'+esc(ex.exam_date||"—")+'</td><td>'+esc(x.is_published?"Published":"Pending")+'</td></tr>');});
+    });
+    $("adminWorkRows").innerHTML=tableRows(display,["Assessment / Exam","Subject","Student name","Marks obtained / Total marks","Date","Status"]);
+   }else{
+    $("adminWorkRows").innerHTML=tableRows(rows.map(x=>'<tr><td>'+esc(x.title)+'</td><td>'+esc(x.subject)+'</td><td>'+esc(classes.find(c=>c.id===x.class_id)?.grade||"—")+'</td><td>'+esc(classes.find(c=>c.id===x.class_id)?.section||"—")+'</td><td>'+esc(x.due_date||"—")+'</td><td>'+esc(x.is_published?"Published":"Draft")+'</td></tr>'),["Title","Subject","Grade","Section","Due date","Status"]);
+   }
+   return rows;
+  };
   let exams=isExam?await loadExisting():[];
   if(isExam){$("amExam").innerHTML='<option value="">Select exam</option>'+exams.map(x=>'<option value="'+esc(x.id)+'">'+esc(x.title+" — "+x.subject)+'</option>').join("");}
   const classOptions='<option value="">Choose class</option>'+classes.map(c=>'<option value="'+esc(c.id)+'">'+esc([c.grade||"Class",c.section].filter(Boolean).join(" — "))+'</option>').join("");
