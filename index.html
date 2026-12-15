@@ -630,10 +630,24 @@ if(key==="results"&&profile?.role==="admin"){
  const area=$("tableArea");
  area.innerHTML='<div class="panel"><h3>Release Student Results</h3><p class="muted">Review exams and teacher marks. Publish an exam to make its results visible to students and linked parents.</p><div id="resultReleaseRows" class="empty">Loading exams…</div><p id="resultReleaseMessage" class="form-message" role="status"></p></div>';
  const box=$("resultReleaseRows"),msg=$("resultReleaseMessage");
+ // Admin Results runs inside renderPage, so define its GPA helper locally.
+ const gpaSummary=rows=>{
+  const scale=p=>p>=90?4:p>=85?3.75:p>=80?3.5:p>=75?3:p>=70?2.75:p>=65?2.5:p>=60?2:p>=50?1:0;
+  const bySubject=new Map();
+  (rows||[]).forEach(r=>{
+   const total=Number(examsForGpa.get(r.exam_id)?.total_marks),mark=Number(r.marks);
+   const subject=String(examsForGpa.get(r.exam_id)?.subject||"Other");
+   if(total>0&&Number.isFinite(mark)&&mark>=0){if(!bySubject.has(subject))bySubject.set(subject,[]);bySubject.get(subject).push(Math.max(0,Math.min(100,mark/total*100)));}
+  });
+  const points=[...bySubject.values()].map(a=>scale(a.reduce((s,v)=>s+v,0)/a.length));
+  const gpa=points.length?points.reduce((s,v)=>s+v,0)/points.length:null;
+  return '<div class="card"><span class="muted">Current published GPA estimate</span><strong>'+(gpa===null?'—':gpa.toFixed(2)+' / 4.00')+'</strong><small class="muted">'+points.length+' subjects with published marks</small></div>';
+ };
  try{
   const examsRes=await db.from("exams").select("id,title,subject,exam_date,total_marks").order("exam_date",{ascending:false}).limit(200);
   if(examsRes.error)throw new Error("Exams: "+examsRes.error.message);
   const exams=examsRes.data||[];
+  const examsForGpa=new Map(exams.map(x=>[x.id,x]));
   if(!exams.length){box.innerHTML='<div class="empty">No exams found. Create an exam first in the Exams section, then teachers can enter marks.</div>';return;}
   const resultRes=await db.from("exam_results").select("id,exam_id,student_id,marks,remark,is_published").limit(1000);
   if(resultRes.error)throw new Error("Exam results: "+resultRes.error.message);
