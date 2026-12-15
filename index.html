@@ -110,7 +110,7 @@ const hasClass=isValidUuid(student.class_id);
 const tagged=(name,promise)=>promise.then(r=>{if(r.error)throw new Error(name+": "+r.error.message);return r;});
 const [att,res,exams]=await Promise.all([
 tagged("Attendance query",db.from("attendance").select("attendance_date,status").eq("student_id",sid).order("attendance_date",{ascending:false}).limit(120)),
-tagged("Exam results query",db.from("exam_results").select("marks,remark,exams(title,subject,exam_date,total_marks)").eq("student_id",sid).eq("is_published",true).limit(100)),
+tagged("Exam results query",db.from("exam_results").select("id,exam_id,marks,remark,is_published").eq("student_id",sid).eq("is_published",true).limit(100)),
 tagged("Upcoming exams query",hasClass?db.from("exams").select("title,subject,exam_date,total_marks").eq("is_published",true).eq("class_id",student.class_id).gte("exam_date",new Date().toISOString().slice(0,10)).order("exam_date",{ascending:true}).limit(10):Promise.resolve({data:[],error:null}))
 ]);
 const records=att.data||[],present=records.filter(x=>String(x.status||"").toLowerCase()==="present").length;
@@ -118,6 +118,14 @@ const absent=records.filter(x=>String(x.status||"").toLowerCase()==="absent").le
 const late=records.filter(x=>String(x.status||"").toLowerCase()==="late").length;
 const pct=records.length?Math.round(present/records.length*100):0;
 const results=res.data||[];
+const resultExamIds=[...new Set(results.map(x=>x.exam_id).filter(Boolean))];
+let resultExamMap=new Map();
+if(resultExamIds.length){
+ const er=await db.from("exams").select("id,title,subject,exam_date,total_marks").in("id",resultExamIds);
+ if(er.error)throw new Error("Result assessment details: "+er.error.message);
+ resultExamMap=new Map((er.data||[]).map(x=>[x.id,x]));
+}
+results.forEach(x=>{x.exams=resultExamMap.get(x.exam_id)||null;});
 const assessmentParts=title=>{const t=String(title||"").trim();const m=t.match(/^(Assignment|Project|Quiz|Weekly Test|Monthly Test|Test|Mid(?:term)? Exam|Final Exam|Homework|Exam)\\s*[—:-]\\s*(.*)$/i);return m?{type:m[1].replace(/midterm/i,"Mid Exam"),name:m[2]||"—"}:{type:"Assessment",name:t||"—"};};
 const assessmentDate=value=>{if(!value)return "Date not set";const d=new Date(value+"T00:00:00");return Number.isNaN(d.getTime())?String(value):d.toLocaleDateString(undefined,{year:"numeric",month:"short",day:"numeric"});};
 const percentages=results.map(x=>{const total=Number(x.exams?.total_marks);const mark=Number(x.marks);return Number.isFinite(total)&&total>0&&Number.isFinite(mark)?mark/total*100:null;}).filter(x=>x!==null);
