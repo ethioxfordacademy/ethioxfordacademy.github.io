@@ -630,24 +630,10 @@ if(key==="results"&&profile?.role==="admin"){
  const area=$("tableArea");
  area.innerHTML='<div class="panel"><h3>Release Student Results</h3><p class="muted">Review exams and teacher marks. Publish an exam to make its results visible to students and linked parents.</p><div id="resultReleaseRows" class="empty">Loading exams…</div><p id="resultReleaseMessage" class="form-message" role="status"></p></div>';
  const box=$("resultReleaseRows"),msg=$("resultReleaseMessage");
- // Admin Results runs inside renderPage, so define its GPA helper locally.
- const gpaSummary=rows=>{
-  const scale=p=>p>=90?4:p>=85?3.75:p>=80?3.5:p>=75?3:p>=70?2.75:p>=65?2.5:p>=60?2:p>=50?1:0;
-  const bySubject=new Map();
-  (rows||[]).forEach(r=>{
-   const total=Number(examsForGpa.get(r.exam_id)?.total_marks),mark=Number(r.marks);
-   const subject=String(examsForGpa.get(r.exam_id)?.subject||"Other");
-   if(total>0&&Number.isFinite(mark)&&mark>=0){if(!bySubject.has(subject))bySubject.set(subject,[]);bySubject.get(subject).push(Math.max(0,Math.min(100,mark/total*100)));}
-  });
-  const points=[...bySubject.values()].map(a=>scale(a.reduce((s,v)=>s+v,0)/a.length));
-  const gpa=points.length?points.reduce((s,v)=>s+v,0)/points.length:null;
-  return '<div class="card"><span class="muted">Current published GPA estimate</span><strong>'+(gpa===null?'—':gpa.toFixed(2)+' / 4.00')+'</strong><small class="muted">'+points.length+' subjects with published marks</small></div>';
- };
  try{
   const examsRes=await db.from("exams").select("id,title,subject,exam_date,total_marks").order("exam_date",{ascending:false}).limit(200);
   if(examsRes.error)throw new Error("Exams: "+examsRes.error.message);
   const exams=examsRes.data||[];
-  const examsForGpa=new Map(exams.map(x=>[x.id,x]));
   if(!exams.length){box.innerHTML='<div class="empty">No exams found. Create an exam first in the Exams section, then teachers can enter marks.</div>';return;}
   const resultRes=await db.from("exam_results").select("id,exam_id,student_id,marks,remark,is_published").limit(1000);
   if(resultRes.error)throw new Error("Exam results: "+resultRes.error.message);
@@ -657,20 +643,9 @@ if(key==="results"&&profile?.role==="admin"){
   const students=studentsRes.data||[];
   const studentMap=new Map(students.map(x=>[x.id,x]));
   const examMap=new Map(exams.map(x=>[x.id,x]));
-  const academicRows=students.map(st=>{
-   const count=results.filter(x=>x.student_id===st.id).length;
-   return '<tr><td><button type="button" class="secondary" data-open-student-record="'+esc(st.id)+'" style="padding:7px 10px;text-align:left">'+esc(st.full_name||"Student")+'</button></td><td>'+esc(st.student_code||"—")+'</td><td>'+esc(st.grade||"—")+'</td><td>'+count+'</td></tr>';
-  }).join("");
-  box.innerHTML='<div class="panel" style="margin-bottom:18px"><h3>📘 Individual Student Academic Record</h3><p class="muted">Click a student name once to see all that student’s saved results together — assignments, tests, mid exams and final exams.</p><div style="overflow-x:auto"><table class="table"><thead><tr><th>Student name (click)</th><th>Student ID</th><th>Grade</th><th>Results</th></tr></thead><tbody>'+academicRows+'</tbody></table></div><div id="individualStudentRecord" class="empty">Select a student name to open their complete result record.</div></div>';
-  box.querySelectorAll("[data-open-student-record]").forEach(btn=>btn.onclick=()=>{
-   const st=studentMap.get(btn.dataset.openStudentRecord);
-   const list=results.filter(x=>x.student_id===st.id).sort((a,b)=>String(examMap.get(a.exam_id)?.exam_date||"").localeCompare(String(examMap.get(b.exam_id)?.exam_date||"")));
-   const detail=$("individualStudentRecord");
-   detail.innerHTML='<div class="panel" style="border:2px solid #2457a7;margin-top:12px"><h3>'+esc(st.full_name)+' — Complete Academic Results</h3><p class="muted">Student ID: '+esc(st.student_code||"—")+' | Grade: '+esc(st.grade||"—")+' | Section: '+esc(st.section||"—")+'</p>'+(list.length?'<div style="overflow-x:auto"><table class="table"><thead><tr><th>Assessment</th><th>Subject</th><th>Date</th><th>Score</th><th>Teacher remark</th><th>Status</th></tr></thead><tbody>'+list.map(x=>{const ex=examMap.get(x.exam_id)||{};return '<tr><td>'+esc(ex.title||"Assessment")+'</td><td>'+esc(ex.subject||"—")+'</td><td>'+esc(ex.exam_date||"—")+'</td><td><strong>'+esc(x.marks)+' / '+esc(ex.total_marks??"—")+'</strong></td><td>'+esc(x.remark||"—")+'</td><td><span class="tag">'+(x.is_published?"Published":"Pending")+'</span></td></tr>';}).join("")+'</tbody></table></div>':'<div class="empty">No saved assessment results for this student yet.</div>')+'</div>';
-  });
   const examOptions=exams.map(x=>'<option value="'+esc(x.id)+'">'+esc(x.title||"Exam")+' — '+esc(x.subject||"")+'</option>').join("");
   const studentOptions=students.map(x=>'<option value="'+esc(x.id)+'">'+esc(x.full_name||"Student")+' ('+esc(x.student_code||"No ID")+')</option>').join("");
-  box.innerHTML='<div class="panel" style="margin-bottom:18px;border:2px solid #2457a7"><h3>🎓 Student GPA & CGPA Overview (4.00)</h3><p class="muted">Each student\'s semester GPA and cumulative GPA are calculated from published results. Current calculation uses equal subject credit (1) and exam date to identify semesters.</p><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:12px">'+students.map(st=>'<div class="panel" style="padding:12px"><strong>'+esc(st.full_name||"Student")+'</strong><p class="muted">ID: '+esc(st.student_code||"—")+' | Grade: '+esc(st.grade||"—")+' / '+esc(st.section||"—")+'</p>'+gpaSummary(results.filter(x=>x.student_id===st.id&&x.is_published===true))+'</div>').join("")+'</div></div>'+'<div class="panel" style="border:2px solid #f0b429;margin-bottom:18px"><h3>✏️ Edit / Correct Student Result</h3><p class="muted">Choose an exam and student. Existing marks will load automatically. You can correct or enter a missing result here.</p><div class="form-grid"><div><label>Exam</label><select id="quickEditExam"><option value="">Choose exam</option>'+examOptions+'</select></div><div><label>Student</label><select id="quickEditStudent"><option value="">Choose student</option>'+studentOptions+'</select></div><div><label>Total marks (Out of)</label><input id="quickEditTotal" type="number" readonly placeholder="Select exam"></div><div><label>Student score (Marks obtained)</label><input id="quickEditMarks" type="number" min="0" step="0.5" placeholder="Enter student score"></div><div><label>Teacher remark</label><input id="quickEditRemark" maxlength="250" placeholder="Optional remark"></div></div><div class="form-actions"><button type="button" id="quickEditLoad" class="secondary">Load Existing Result</button><button type="button" id="quickEditSave">Save Corrected Result</button></div><p id="quickEditStatus" class="form-message" role="status"></p></div>'+exams.map(exam=>{
+  box.innerHTML='<div class="panel" style="border:2px solid #f0b429;margin-bottom:18px"><h3>✏️ Edit / Correct Student Result</h3><p class="muted">Choose an exam and student. Existing marks will load automatically. You can correct or enter a missing result here.</p><div class="form-grid"><div><label>Exam</label><select id="quickEditExam"><option value="">Choose exam</option>'+examOptions+'</select></div><div><label>Student</label><select id="quickEditStudent"><option value="">Choose student</option>'+studentOptions+'</select></div><div><label>Total marks (Out of)</label><input id="quickEditTotal" type="number" readonly placeholder="Select exam"></div><div><label>Student score (Marks obtained)</label><input id="quickEditMarks" type="number" min="0" step="0.5" placeholder="Enter student score"></div><div><label>Teacher remark</label><input id="quickEditRemark" maxlength="250" placeholder="Optional remark"></div></div><div class="form-actions"><button type="button" id="quickEditLoad" class="secondary">Load Existing Result</button><button type="button" id="quickEditSave">Save Corrected Result</button></div><p id="quickEditStatus" class="form-message" role="status"></p></div>'+exams.map(exam=>{
    const list=results.filter(x=>x.exam_id===exam.id);
    const resultMap=new Map(list.map(x=>[x.student_id,x]));
    const publishedCount=list.filter(x=>x.is_published===true).length;
@@ -700,7 +675,7 @@ if(key==="results"&&profile?.role==="admin"){
    if(raw===""||!Number.isFinite(marks)||marks<0||marks>total){qeStatus.textContent="Enter a mark from 0 to "+total+".";return;}
    const b=$("quickEditSave");b.disabled=true;qeStatus.textContent="Saving corrected result…";
    try{
-    const saved=await db.from("exam_results").upsert({exam_id:ex,student_id:st,marks,remark:$("quickEditRemark").value.trim()||null,is_published:false},{onConflict:"exam_id,student_id"}).select("id").maybeSingle();
+    const saved=await db.from("exam_results").upsert({exam_id:ex,student_id:st,marks,remark:$("quickEditRemark").value.trim()||null,is_published:results.find(x=>x.exam_id===ex&&x.student_id===st)?.is_published===true},{onConflict:"exam_id,student_id"}).select("id").maybeSingle();
     if(saved.error)throw saved.error;
     if(!saved.data)throw new Error("Save was not confirmed. Check database permissions.");
     qeStatus.style.color="#067647";qeStatus.textContent="Corrected result saved. It is Pending; publish it again when ready.";
@@ -713,7 +688,7 @@ if(key==="results"&&profile?.role==="admin"){
    if($("editMarks-"+studentId).value.trim()===""||!Number.isFinite(marks)||marks<0||marks>total){msg.style.color="#b42318";msg.textContent="Enter marks between 0 and "+total+".";return;}
    btn.disabled=true;msg.textContent="Saving result…";
    try{
-    const payload={exam_id:examId,student_id:studentId,marks,remark:remark||null,is_published:false};
+    const existing=results.find(x=>x.exam_id===examId&&x.student_id===studentId);const payload={exam_id:examId,student_id:studentId,marks,remark:remark||null,is_published:existing?.is_published===true};
     const u=await db.from("exam_results").upsert(payload,{onConflict:"exam_id,student_id"}).select("id,marks,remark,is_published").maybeSingle();
     if(u.error)throw u.error;
     if(!u.data)throw new Error("No result was saved. Check admin permission (RLS) and exam_results table access.");
