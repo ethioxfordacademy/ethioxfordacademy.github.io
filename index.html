@@ -121,12 +121,16 @@ const results=res.data||[];
 const resultExamIds=[...new Set(results.map(x=>x.exam_id).filter(Boolean))];
 let resultExamMap=new Map();
 if(resultExamIds.length){
- const er=await db.from("exams").select("id,title,subject,exam_date,total_marks").in("id",resultExamIds);
+ // Read the student's published class assessments, including past assessments.
+ // Some student RLS policies allow class-scoped published exams but not an ID-only lookup.
+ const er=hasClass
+  ?await db.from("exams").select("id,title,subject,exam_date,total_marks,class_id,is_published").eq("class_id",student.class_id).eq("is_published",true).limit(500)
+  :await db.from("exams").select("id,title,subject,exam_date,total_marks,class_id,is_published").in("id",resultExamIds).limit(500);
  if(er.error)throw new Error("Result assessment details: "+er.error.message);
  resultExamMap=new Map((er.data||[]).map(x=>[x.id,x]));
 }
 results.forEach(x=>{x.exams=resultExamMap.get(x.exam_id)||null;});
-const assessmentParts=title=>{const t=String(title||"").trim();const m=t.match(/^(Assignment|Project|Quiz|Weekly Test|Monthly Test|Test|Mid(?:term)? Exam|Final Exam|Homework|Exam)\\s*[—:-]\\s*(.*)$/i);return m?{type:m[1].replace(/midterm/i,"Mid Exam"),name:m[2]||"—"}:{type:"Assessment",name:t||"—"};};
+const assessmentParts=title=>{const t=String(title||"").trim();const m=t.match(/^(Assignment|Project|Quiz|Weekly Test|Monthly Test|Test|Mid(?:term)? Exam|Final Exam|Homework|Exam)\s*[—:-]\s*(.*)$/i);return m?{type:m[1].replace(/midterm/i,"Mid Exam"),name:m[2]||"—"}:{type:"Assessment",name:t||"—"};};
 const assessmentDate=value=>{if(!value)return "Date not set";const d=new Date(value+"T00:00:00");return Number.isNaN(d.getTime())?String(value):d.toLocaleDateString(undefined,{year:"numeric",month:"short",day:"numeric"});};
 const percentages=results.map(x=>{const total=Number(x.exams?.total_marks);const mark=Number(x.marks);return Number.isFinite(total)&&total>0&&Number.isFinite(mark)?mark/total*100:null;}).filter(x=>x!==null);
 const avg=percentages.length?(percentages.reduce((a,b)=>a+b,0)/percentages.length).toFixed(1)+"%":"—";
