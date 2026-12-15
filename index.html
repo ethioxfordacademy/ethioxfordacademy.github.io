@@ -126,10 +126,9 @@ if(resultExamIds.length){
  // Result visibility is controlled by exam_results.is_published.
  // Do not require exams.is_published here: older records may have a released
  // result while the exam schedule itself is still marked unpublished.
- const er=await db.from("exams")
-  .select("id,title,subject,exam_date,total_marks,class_id")
-  .in("id",resultExamIds)
-  .limit(500);
+ const er=hasClass
+  ?await db.from("exams").select("id,title,subject,exam_date,total_marks,class_id").eq("class_id",student.class_id).limit(500)
+  :await db.from("exams").select("id,title,subject,exam_date,total_marks,class_id").in("id",resultExamIds).limit(500);
  if(er.error)throw new Error("Result assessment details: "+er.error.message);
  resultExamMap=new Map((er.data||[]).map(x=>[x.id,x]));
 }
@@ -418,7 +417,7 @@ const h=esc, table=(heads,rows)=>rows.length?'<div class="panel"><table class="t
   const [st,att,res,pay,ach,cert]=await Promise.all([
    db.from("students").select("id,student_code,full_name,grade,section,status,class_id").in("id",ids).order("full_name"),
    db.from("attendance").select("student_id,attendance_date,status").in("student_id",ids).order("attendance_date",{ascending:false}).limit(150),
-   db.from("exam_results").select("student_id,marks,remark,exams(title,subject,exam_date,total_marks)").in("student_id",ids).eq("is_published",true).limit(150),
+   db.from("exam_results").select("id,student_id,exam_id,marks,remark,is_published").in("student_id",ids).eq("is_published",true).limit(150),
    db.from("payments").select("student_id,amount,total_fee,paid_amount,currency,status,paid_at,receipt_number,note,created_at").in("student_id",ids).order("created_at",{ascending:false}).limit(100),
    db.from("student_achievements").select("student_id,title,description,achieved_on").in("student_id",ids).order("achieved_on",{ascending:false}),
    db.from("certificates").select("student_id,title,issued_on,file_url").in("student_id",ids).order("issued_on",{ascending:false})
@@ -426,6 +425,18 @@ const h=esc, table=(heads,rows)=>rows.length?'<div class="panel"><table class="t
   if(st.error)throw new Error("Linked student records could not be read: "+st.error.message);
   // A failure in an optional parent-dashboard module must not hide the child's name.
   const kids=st.data||[], names=Object.fromEntries(kids.map(x=>[x.id,x.full_name])), classIds=[...new Set(kids.map(x=>x.class_id).filter(Boolean))];
+  const parentResultRows=res.data||[], parentExamIds=[...new Set(parentResultRows.map(x=>x.exam_id).filter(Boolean))];
+  let parentExamMap=new Map();
+  if(classIds.length){
+   const parentExamRes=await db.from("exams").select("id,title,subject,exam_date,total_marks,class_id").in("class_id",classIds).limit(1000);
+   if(parentExamRes.error)throw new Error("Assessment details: "+parentExamRes.error.message);
+   parentExamMap=new Map((parentExamRes.data||[]).map(x=>[x.id,x]));
+  }else if(parentExamIds.length){
+   const parentExamRes=await db.from("exams").select("id,title,subject,exam_date,total_marks,class_id").in("id",parentExamIds).limit(500);
+   if(parentExamRes.error)throw new Error("Assessment details: "+parentExamRes.error.message);
+   parentExamMap=new Map((parentExamRes.data||[]).map(x=>[x.id,x]));
+  }
+  parentResultRows.forEach(x=>{x.exams=parentExamMap.get(x.exam_id)||null;});
   const [hw,sub,assign,events,observations,resources,timetable,msgs,notices]=await Promise.all([
    classIds.length?db.from("homework").select("id,title,subject,description,due_date,class_id,is_published").in("class_id",classIds).order("due_date",{ascending:true}).limit(100):Promise.resolve({data:[],error:null}),
    db.from("homework_submissions").select("homework_id,student_id,submitted_at,score,feedback,status").in("student_id",ids).limit(150),
@@ -493,7 +504,7 @@ const h=esc, table=(heads,rows)=>rows.length?'<div class="panel"><table class="t
    set(titleMap[key],descMap[key],'<div class="cards">'+card("Average exam score",average,results.length+" results")+card("Attendance rate",pct+"%",attendance.length+" days")+card("Present",String(present),"Recorded days")+card("Absent",String(absent),"Recorded days")+card("Late",String(late),"Recorded days")+'</div><h3>Exam performance</h3>'+table(["Student","Exam","Subject","Marks","Total","Teacher comment"],scoreRows));return;
   }
   if(key==="parent-exams"){
- const assessmentParts=title=>{const t=String(title||"").trim();const m=t.match(/^(Assignment|Project|Quiz|Weekly Test|Monthly Test|Test|Mid(?:term)? Exam|Final Exam|Homework|Exam)\s*[—:-]\s*(.*)$/i);if(m)return {type:m[1].replace(/midterm/i,"Mid Exam"),name:m[2]||"—"};return {type:"Not specified",name:t||"Assessment"};};
+ const assessmentParts=title=>{const t=String(title||"").trim();const m=t.match(/^(Assignment|Project|Quiz|Weekly Test|Monthly Test|Test|Mid(?:term)? Exam|Final Exam|Homework|Exam)\s*[—:-]\s*(.*)$/i);if(m)return {type:m[1].replace(/midterm/i,"Mid Exam"),name:m[2].trim()||"Assessment name not entered"};return {type:"Type not recorded",name:t&&t.toLowerCase()!=="assessment"?t:"Assessment name not recorded"};};
  const studentGroups=kids.map(k=>{
   const childResults=results.filter(x=>x.student_id===k.id);
   const subjects=new Map();
@@ -669,7 +680,7 @@ if(key==="results"&&profile?.role==="admin"){
     const mark=resultMap.get(st.id);
     return '<tr><td>'+esc(st.full_name||"—")+'</td><td>'+esc(st.student_code||"—")+'</td><td>'+esc(exam.total_marks??"—")+'</td><td><input type="number" min="0" max="'+esc(exam.total_marks??"")+'" step="0.5" value="'+(mark?esc(mark.marks):"")+'" id="editMarks-'+esc(st.id)+'" style="width:85px" placeholder="Enter marks"></td><td><input type="text" maxlength="250" value="'+esc(mark?.remark||"")+'" id="editRemark-'+esc(st.id)+'" style="width:130px" placeholder="Remark"></td><td><span class="tag">'+(mark?(mark.is_published?"Published":"Pending"):"Awaiting marks")+'</span></td><td><button type="button" data-edit-result="1" data-student="'+esc(st.id)+'" data-exam="'+esc(exam.id)+'" data-total="'+esc(exam.total_marks??"")+'">'+(mark?"Save Edit":"Save Result")+'</button></td></tr>';
    }).join(""):'<tr><td colspan="7" class="empty">No registered students are visible to this admin account.</td></tr>';
-   return '<div class="panel" style="margin:14px 0"><h3>'+esc(exam.title||"Exam")+' — '+esc(exam.subject||"")+'</h3><p class="muted">Date: '+esc(exam.exam_date||"—")+' | Total marks: '+esc(exam.total_marks??"—")+' | Marks entered: '+list.length+' | Published: '+publishedCount+'</p><div style="overflow-x:auto"><table class="table"><thead><tr><th>Student</th><th>Student ID</th><th>Marks</th><th>Total</th><th>Teacher remark</th><th>Status</th><th>Edit</th></tr></thead><tbody>'+rows+'</tbody></table></div><div class="form-actions"><button type="button" data-release-exam="'+esc(exam.id)+'" '+(!list.length||publishedCount===list.length?"disabled":"")+'>'+(list.length&&publishedCount===list.length?"Already Published":"Publish Results to Students & Parents")+'</button><button type="button" class="secondary" data-hide-exam="'+esc(exam.id)+'" '+(!publishedCount?"disabled":"") +'>Hide Results</button></div></div>';
+   const examParts=(()=>{const t=String(exam.title||"").trim();const m=t.match(/^(Assignment|Project|Quiz|Weekly Test|Monthly Test|Test|Mid(?:term)? Exam|Final Exam|Homework|Exam)\s*[—:-]\s*(.*)$/i);return m?{type:m[1].replace(/midterm/i,"Mid Exam"),name:m[2].trim()||"Assessment name not entered"}:{type:"Type not recorded",name:t&&t.toLowerCase()!=="assessment"?t:"Assessment name not recorded"};})();return '<div class="panel" style="margin:14px 0"><h3>'+esc(exam.subject||"Subject not entered")+' — '+esc(examParts.name)+'</h3><p class="muted">Assessment type: '+esc(examParts.type)+' | Date: '+esc(exam.exam_date||"Date not entered")+' | Total marks: '+esc(exam.total_marks??"Total marks not entered")+' | Marks entered: '+list.length+' | Published: '+publishedCount+'</p><div style="overflow-x:auto"><table class="table"><thead><tr><th>Student</th><th>Student ID</th><th>Marks</th><th>Total</th><th>Teacher remark</th><th>Status</th><th>Edit</th></tr></thead><tbody>'+rows+'</tbody></table></div><div class="form-actions"><button type="button" data-release-exam="'+esc(exam.id)+'" '+(!list.length||publishedCount===list.length?"disabled":"")+'>'+(list.length&&publishedCount===list.length?"Already Published":"Publish Results to Students & Parents")+'</button><button type="button" class="secondary" data-hide-exam="'+esc(exam.id)+'" '+(!publishedCount?"disabled":"") +'>Hide Results</button></div></div>';
   }).join("");
   const qeStatus=$("quickEditStatus");
   const refreshQuickTotal=()=>{const ex=exams.find(x=>x.id===$("quickEditExam").value);$("quickEditTotal").value=ex?.total_marks??"";};
