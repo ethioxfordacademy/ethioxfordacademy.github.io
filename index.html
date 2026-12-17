@@ -1031,7 +1031,11 @@ $("loginForm").addEventListener("submit",async e=>{
    const studentId=$("studentLoginId").value.trim();
    if(!studentId)throw new Error("Enter your Student ID.");
    const result=await db.functions.invoke("login-by-id",{body:{login_id:studentId,password,account_type:"student"}});
-   if(result.error)throw new Error("Student login service: "+(result.error.message||"Request failed"));
+   if(result.error){
+     let detail="";
+     try{const ctx=result.error.context;if(ctx&&typeof ctx.clone==="function"){const body=await ctx.clone().json();detail=body?.error||body?.message||"";}}catch(_e){}
+     throw new Error("Student login service: "+(detail||result.error.message||"Request failed"));
+    }
    if(result.data?.error)throw new Error(result.data.error);
    if(!result.data?.access_token||!result.data?.refresh_token)throw new Error("Student login did not return a valid session. Contact the administrator.");
    const sessionResult=await db.auth.setSession({access_token:result.data.access_token,refresh_token:result.data.refresh_token});
