@@ -12,6 +12,10 @@ create table if not exists public.academy_login_accounts (
   auth_email text not null unique,
   created_at timestamptz not null default now()
 );
+
+-- Store the Auth user linked to each ID account. The account-creation Edge Function writes this column.
+alter table public.academy_login_accounts
+  add column if not exists user_id uuid unique references auth.users(id) on delete cascade;
 alter table public.academy_login_accounts enable row level security;
 revoke all on public.academy_login_accounts from anon, authenticated;
 grant select, insert, delete on public.academy_login_accounts to service_role;
